@@ -26,6 +26,7 @@ public class AppBlockAccessibilityService extends AccessibilityService {
     private LinearLayout overlayView;
     private TextView appNameView;
     private TextView countdownView;
+    private final Runnable delayedHide = () -> hideBlockingOverlay();
 
     private final Runnable countdownTicker = new Runnable() {
         @Override public void run() {
@@ -75,9 +76,12 @@ public class AppBlockAccessibilityService extends AccessibilityService {
 
         Set<String> blocked = AppPrefs.getBlockedPackages(this);
         if (blocked.contains(packageName)) {
+            handler.removeCallbacks(delayedHide);
             showBlockingOverlay(packageName);
-        } else if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            hideBlockingOverlay();
+        } else if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && overlayView != null) {
+            // Ignore transient launcher and System UI window events to prevent overlay flashing.
+            handler.removeCallbacks(delayedHide);
+            handler.postDelayed(delayedHide, 1800L);
         }
     }
 
@@ -212,6 +216,7 @@ public class AppBlockAccessibilityService extends AccessibilityService {
 
     private void hideBlockingOverlay() {
         handler.removeCallbacks(countdownTicker);
+        handler.removeCallbacks(delayedHide);
         if (overlayView != null && windowManager != null) {
             try {
                 windowManager.removeView(overlayView);
