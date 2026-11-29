@@ -4,12 +4,12 @@ plugins {
 
 android {
     namespace 'com.void.focus'
-    compileSdk 35
+    compileSdkVersion 35
 
     defaultConfig {
         applicationId 'com.void.focus'
-        minSdk 26
-        targetSdk 34
+        minSdkVersion 26
+        targetSdkVersion 34
         versionCode 1
         versionName '1.0.0'
     }
