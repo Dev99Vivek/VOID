@@ -61,6 +61,8 @@ public class FocusSessionService extends Service {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "VOID focus sessions", NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("Shows the remaining time for an active focus session.");
+            channel.setShowBadge(false);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             NotificationManager manager = getSystemService(NotificationManager.class);
             manager.createNotificationChannel(channel);
         }
@@ -78,8 +80,13 @@ public class FocusSessionService extends Service {
                 .setContentText(message)
                 .setContentIntent(pending)
                 .setOngoing(ongoing)
+                .setAutoCancel(false)
                 .setOnlyAlertOnce(true)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setCategory(Notification.CATEGORY_PROGRESS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
         return builder.build();
     }
 
