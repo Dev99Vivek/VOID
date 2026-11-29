@@ -56,7 +56,7 @@ final class FocusChartView extends View {
             paint.setColor(0xFF9BA4B3);
             paint.setTextSize(10 * density);
             paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(String.format(Locale.getDefault(), "%1$tE", cal),
+            canvas.drawText(String.format(Locale.getDefault(), "%1$ta", cal),
                     x, h - 7 * density, paint);
             cal.add(Calendar.DAY_OF_YEAR, 1);
         }
