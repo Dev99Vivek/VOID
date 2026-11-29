@@ -48,10 +48,12 @@ final class AppPrefs {
         String savedDay = prefs.getString("stats_day", "");
         long focus = savedDay.equals(today) ? prefs.getLong("today_focus_ms", 0L) : 0L;
         int sessions = savedDay.equals(today) ? prefs.getInt("today_sessions", 0) : 0;
+        long dailyFocus = prefs.getLong("focus_day_" + today, 0L);
         prefs.edit()
                 .putBoolean("session_active", false)
                 .putLong("today_focus_ms", focus + duration)
                 .putInt("today_sessions", sessions + 1)
+                .putLong("focus_day_" + today, dailyFocus + duration)
                 .putString("stats_day", today)
                 .apply();
     }
@@ -60,6 +62,13 @@ final class AppPrefs {
         SharedPreferences prefs = get(context);
         String today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
         return today.equals(prefs.getString("stats_day", "")) ? prefs.getLong("today_focus_ms", 0L) : 0L;
+    }
+
+    static long getDailyFocusMs(Context context, int daysAgo) {
+        java.util.Calendar calendar = java.util.Calendar.getInstance();
+        calendar.add(java.util.Calendar.DAY_OF_YEAR, -Math.max(0, daysAgo));
+        String day = new SimpleDateFormat("yyyyMMdd", Locale.US).format(calendar.getTime());
+        return get(context).getLong("focus_day_" + day, 0L);
     }
 
     static int getTodaySessions(Context context) {
