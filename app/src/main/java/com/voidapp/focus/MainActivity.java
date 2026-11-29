@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private TextView blockingStatusText;
     private TextView usageStatusText;
     private TextView usageDetailsText;
+    private FocusChartView weeklyChart;
     private int selectedMinutes = 25;
 
     private final Runnable refreshLoop = new Runnable() {
@@ -123,6 +124,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(-1, -2);
         statsLp.topMargin = dp(22);
         page.addView(stats, statsLp);
+
+        LinearLayout chartCard = card(page, "LAST 7 DAYS", "Your completed focus time, day by day.");
+        weeklyChart = new FocusChartView(this);
+        chartCard.addView(weeklyChart, new LinearLayout.LayoutParams(-1, dp(156)));
 
         LinearLayout timerCard = card(page, "FOCUS TIMER", "Build one distraction-free block of time.");
         timerText = text("25:00", 42, 0xFFF4F6F8, true);
@@ -205,6 +210,7 @@ public class MainActivity extends Activity {
         if (focusTimeText == null) return;
         focusTimeText.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
         sessionCountText.setText(String.valueOf(AppPrefs.getTodaySessions(this)));
+        refreshWeeklyChart();
         int blocked = AppPrefs.getBlockedPackages(this).size();
         blockedCountText.setText(blocked + (blocked == 1 ? " app selected" : " apps selected"));
         if (blockingStatusText != null) {
@@ -219,6 +225,13 @@ public class MainActivity extends Activity {
             timerText.setText(String.format(Locale.getDefault(), "%02d:00", selectedMinutes));
             timerStatusText.setText("Choose a duration and begin.");
         }
+    }
+
+    private void refreshWeeklyChart() {
+        if (weeklyChart == null) return;
+        long[] values = new long[7];
+        for (int i = 0; i < 7; i++) values[i] = AppPrefs.getDailyFocusMs(this, 6 - i);
+        weeklyChart.setValues(values);
     }
 
     private void startFocusSession() {
