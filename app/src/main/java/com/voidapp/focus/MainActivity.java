@@ -3,6 +3,7 @@ package com.voidapp.focus;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AppOpsManager;
+import android.app.NotificationManager;
 import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
@@ -160,6 +161,7 @@ public class MainActivity extends Activity {
         TextView strictHint = text("Strict session: selected apps stay blocked until the timer ends.", 12, 0xFF9BA4B3, false);
         strictHint.setPadding(0, dp(12), 0, 0);
         timerCard.addView(strictHint, matchWrap());
+        timerCard.addView(button("Notification settings", false, v -> openNotificationSettings()), matchWrap());
 
         LinearLayout blockerCard = card(page, "APP BLOCKER", "Choose the apps that usually pull you away from studying.");
         blockedCountText = text("0 apps selected", 14, 0xFFF4F6F8, true);
@@ -220,7 +222,9 @@ public class MainActivity extends Activity {
         if (AppPrefs.isSessionActive(this)) {
             long remaining = Math.max(0, AppPrefs.getEndAt(this) - System.currentTimeMillis());
             timerText.setText(formatClock(remaining));
-            timerStatusText.setText("FOCUS SESSION ACTIVE  •  STRICT MODE");
+            timerStatusText.setText(notificationsAllowed()
+                    ? "FOCUS SESSION ACTIVE  •  NOTIFICATION ENABLED"
+                    : "SESSION ACTIVE  •  ENABLE VOID NOTIFICATIONS");
         } else {
             timerText.setText(String.format(Locale.getDefault(), "%02d:00", selectedMinutes));
             timerStatusText.setText("Choose a duration and begin.");
@@ -306,6 +310,26 @@ public class MainActivity extends Activity {
         splitter.setString(enabled);
         while (splitter.hasNext()) if (expected.equalsIgnoreCase(splitter.next())) return true;
         return false;
+    }
+
+    private boolean notificationsAllowed() {
+        NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            android.app.NotificationChannel channel = manager.getNotificationChannel("void_focus_session");
+            return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+        }
+        return true;
+    }
+
+    private void openNotificationSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(intent);
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
     }
 
     private void openUsageSettings() {
