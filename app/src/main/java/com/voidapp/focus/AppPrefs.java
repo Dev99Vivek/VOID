@@ -1,4 +1,4 @@
-package com.void.focus;
+package com.voidapp.focus;
 
 import android.content.Context;
 import android.content.SharedPreferences;

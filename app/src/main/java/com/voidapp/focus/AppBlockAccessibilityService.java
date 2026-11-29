@@ -1,4 +1,4 @@
-package com.void.focus;
+package com.voidapp.focus;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;

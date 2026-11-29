@@ -1,4 +1,4 @@
-package com.void.focus;
+package com.voidapp.focus;
 
 import android.app.Activity;
 import android.content.pm.ApplicationInfo;
