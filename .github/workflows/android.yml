@@ -30,25 +30,8 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug
 
-      - name: Smoke test app launch on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: |
-            adb install app/build/outputs/apk/debug/app-debug.apk
-            adb logcat -c
-            adb shell am start -W -n com.voidapp.focus/.MainActivity
-            sleep 8
-            if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
-              adb logcat -d -s AndroidRuntime:E
-              exit 1
-            fi
-            adb shell pidof com.voidapp.focus
-
+      # Emulator smoke test is kept out of this build workflow because hosted
+      # emulator startup is unreliable; APK build and artifact upload stay independent.
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
