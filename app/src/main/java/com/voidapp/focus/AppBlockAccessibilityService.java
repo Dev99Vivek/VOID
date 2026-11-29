@@ -72,7 +72,7 @@ public class AppBlockAccessibilityService extends AccessibilityService {
         }
 
         String packageName = event.getPackageName().toString();
-        if (getPackageName().equals(packageName)) return;
+        if (getPackageName().equals(packageName) || isTransientSystemPackage(packageName)) return;
 
         Set<String> blocked = AppPrefs.getBlockedPackages(this);
         if (blocked.contains(packageName)) {
@@ -176,6 +176,14 @@ public class AppBlockAccessibilityService extends AccessibilityService {
             countdownView = null;
             Log.e(TAG, "Could not display blocking overlay", e);
         }
+    }
+
+    private boolean isTransientSystemPackage(String packageName) {
+        return "com.android.systemui".equals(packageName)
+                || "com.android.permissioncontroller".equals(packageName)
+                || "com.google.android.permissioncontroller".equals(packageName)
+                || "com.samsung.android.honeyboard".equals(packageName)
+                || "com.google.android.inputmethod.latin".equals(packageName);
     }
 
     private String resolveAppLabel(String packageName) {
