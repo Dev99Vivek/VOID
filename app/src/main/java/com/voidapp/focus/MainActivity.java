@@ -1000,6 +1000,11 @@ public class MainActivity extends Activity {
                     canvas.drawPath(path.path, p);
                     break;
                 }
+                case "clock":
+                    canvas.drawCircle(12, 12, 9, p);
+                    canvas.drawLine(12, 6, 12, 12, p);
+                    canvas.drawLine(12, 12, 17, 14, p);
+                    break;
                 case "check":
                     canvas.drawCircle(12, 12, 9, p);
                     canvas.drawLine(7, 12, 10, 15, p); canvas.drawLine(10, 15, 17, 8, p);
