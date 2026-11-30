@@ -25,7 +25,7 @@ final class FocusChartView extends View {
 
     void setWeeklyMode(boolean weekly) {
         weeklyMode = weekly;
-        values = new long[weekly ? 7 : 24];
+        values = new long[weekly ? 7 : 25];
         setContentDescription(weekly ? "Focused study time over the last seven days" : "Hourly focused study time today");
         invalidate();
     }
@@ -76,11 +76,12 @@ final class FocusChartView extends View {
             paint.setShader(new LinearGradient(0, topY, 0, bottom, colors, null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(bar, 4 * density, 4 * density, paint);
             paint.setShader(null);
-            if (weeklyMode || i % 3 == 0 || i == 23) {
+            if (weeklyMode || i == 0 || (i - 1) % 3 == 0 || i == count - 1) {
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(9 * density);
                 paint.setColor(0xFF94A3B8);
-                String label = weeklyMode ? String.format(Locale.US, "%1$ta", day) : String.format(Locale.US, "%02d", i);
+                String label = weeklyMode ? String.format(Locale.US, "%1$ta", day)
+                        : (i == 0 ? "Earlier" : String.format(Locale.US, "%02d", i - 1));
                 canvas.drawText(label, center, height - 7 * density, paint);
             }
             if (weeklyMode) day.add(Calendar.DAY_OF_YEAR, 1);
