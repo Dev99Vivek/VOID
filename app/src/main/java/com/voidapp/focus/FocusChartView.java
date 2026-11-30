@@ -35,7 +35,7 @@ final class FocusChartView extends View {
         for (long value : values) max = Math.max(max, value);
         max = (long) (Math.ceil(max / 3600000.0) * 3600000L);
 
-        paint.setColor(0xFF303744);
+        paint.setColor(0xFF23283B);
         paint.setStrokeWidth(1 * density);
         for (int i = 0; i < 3; i++) {
             float y = top + chartHeight * i / 2f;
@@ -51,9 +51,9 @@ final class FocusChartView extends View {
             float barHeight = chartHeight * Math.min(1f, values[i] / (float) max);
             RectF bar = new RectF(x - barWidth / 2f, bottom - barHeight,
                     x + barWidth / 2f, bottom);
-            paint.setColor(i == 6 ? 0xFFB8F36B : 0xFF64734E);
+            paint.setColor(i == 6 ? 0xFF22D3EE : 0xFF6366F1);
             canvas.drawRoundRect(bar, 5 * density, 5 * density, paint);
-            paint.setColor(0xFF9BA4B3);
+            paint.setColor(0xFF94A3B8);
             paint.setTextSize(10 * density);
             paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText(String.format(Locale.getDefault(), "%1$ta", cal),
