@@ -77,7 +77,8 @@ final class FocusChartView extends View {
             float barHeight = chartHeight * Math.min(1f, values[i] / (float) maxMs);
             float topY = bottom - Math.max(2 * density, barHeight);
             RectF bar = new RectF(center - barWidth / 2f, topY, center + barWidth / 2f, bottom);
-            int base = screenTimeMode ? 0xFF10B981 : (i == count - 1 ? 0xFF25D9E8 : 0xFF7779F8);\n            int[] colors = new int[]{base, screenTimeMode ? 0xFF0D9488 : 0xFF3978E8};
+            int base = screenTimeMode ? 0xFF10B981 : (i == count - 1 ? 0xFF25D9E8 : 0xFF7779F8);
+            int[] colors = new int[]{base, screenTimeMode ? 0xFF0D9488 : 0xFF3978E8};
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new LinearGradient(0, topY, 0, bottom, colors, null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(bar, 4 * density, 4 * density, paint);
