@@ -6,6 +6,7 @@ import android.app.AlertDialog;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
 import android.app.usage.UsageStats;
+import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.ComponentName;
 import android.content.Context;
@@ -59,7 +60,8 @@ public class MainActivity extends Activity {
     private TimerRingView timerRing;
     private FocusChartView weeklyChart;
     private boolean showWeeklyAnalytics = false;
-    private TextView analyticsTotal;
+    private boolean showScreenTimeAnalytics = false;
+    private TextView analyticsTotal, analyticsCaption;
     private int selectedMinutes = 25;
     private String selectedTask = "Personal study";
     private String currentScreen = "home";
@@ -270,42 +272,58 @@ public class MainActivity extends Activity {
     }
 
     private void buildAnalytics() {
-        addHeader("INSIGHTS", "Your focus, measured day by day.", false);
+        addHeader("INSIGHTS", "Your focus and device usage, side by side.", false);
 
-        LinearLayout chart = card("FOCUS ACTIVITY", null);
+        LinearLayout chart = card("ACTIVITY OVERVIEW", null);
         LinearLayout topRow = new LinearLayout(this);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
-        analyticsTotal = text(formatDuration(AppPrefs.getTodayFocusMs(this)), 25, WHITE, true);
+        analyticsTotal = text("0m", 25, WHITE, true);
         topRow.addView(analyticsTotal, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView liveTag = chip("TODAY", CYAN);
+        TextView liveTag = chip(showScreenTimeAnalytics ? "SCREEN TIME" : "FOCUS", showScreenTimeAnalytics ? TEAL : CYAN);
         topRow.addView(liveTag);
         chart.addView(topRow);
 
-        LinearLayout switcher = new LinearLayout(this);
-        switcher.setOrientation(LinearLayout.HORIZONTAL);
-        switcher.setPadding(dp(4), dp(4), dp(4), dp(4));
-        switcher.setBackground(roundRect(BG, 14, 0x223B82F6));
+        LinearLayout metricSwitch = new LinearLayout(this);
+        metricSwitch.setOrientation(LinearLayout.HORIZONTAL);
+        metricSwitch.setPadding(dp(4), dp(4), dp(4), dp(4));
+        metricSwitch.setBackground(roundRect(BG, 14, 0x223B82F6));
+        TextView focusTab = pill("Focus", showScreenTimeAnalytics ? SURFACE : INDIGO, WHITE,
+                v -> { showScreenTimeAnalytics = false; render("analytics"); });
+        TextView screenTab = pill("Screen time", showScreenTimeAnalytics ? TEAL : SURFACE, WHITE,
+                v -> { showScreenTimeAnalytics = true; render("analytics"); });
+        metricSwitch.addView(focusTab, new LinearLayout.LayoutParams(0, dp(40), 1));
+        LinearLayout.LayoutParams screenLp = new LinearLayout.LayoutParams(0, dp(40), 1);
+        screenLp.leftMargin = dp(5);
+        metricSwitch.addView(screenTab, screenLp);
+        LinearLayout.LayoutParams metricLp = new LinearLayout.LayoutParams(-1, -2);
+        metricLp.topMargin = dp(14);
+        chart.addView(metricSwitch, metricLp);
+
+        LinearLayout periodSwitch = new LinearLayout(this);
+        periodSwitch.setOrientation(LinearLayout.HORIZONTAL);
+        periodSwitch.setPadding(dp(4), dp(4), dp(4), dp(4));
+        periodSwitch.setBackground(roundRect(BG, 14, 0x223B82F6));
         TextView todayTab = pill("Today", showWeeklyAnalytics ? SURFACE : INDIGO, WHITE,
                 v -> { showWeeklyAnalytics = false; render("analytics"); });
         TextView weekTab = pill("7 days", showWeeklyAnalytics ? INDIGO : SURFACE, WHITE,
                 v -> { showWeeklyAnalytics = true; render("analytics"); });
-        switcher.addView(todayTab, new LinearLayout.LayoutParams(0, dp(40), 1));
-        LinearLayout.LayoutParams weekLp = new LinearLayout.LayoutParams(0, dp(40), 1);
+        periodSwitch.addView(todayTab, new LinearLayout.LayoutParams(0, dp(38), 1));
+        LinearLayout.LayoutParams weekLp = new LinearLayout.LayoutParams(0, dp(38), 1);
         weekLp.leftMargin = dp(5);
-        switcher.addView(weekTab, weekLp);
-        LinearLayout.LayoutParams switchLp = new LinearLayout.LayoutParams(-1, -2);
-        switchLp.topMargin = dp(17);
-        chart.addView(switcher, switchLp);
+        periodSwitch.addView(weekTab, weekLp);
+        LinearLayout.LayoutParams periodLp = new LinearLayout.LayoutParams(-1, -2);
+        periodLp.topMargin = dp(8);
+        chart.addView(periodSwitch, periodLp);
 
-        TextView chartCaption = text(showWeeklyAnalytics ? "FOCUSED TIME · LAST 7 DAYS" : "HOURLY FOCUS · TODAY",
-                10, MUTED, true);
-        chartCaption.setLetterSpacing(0.08f);
+        analyticsCaption = text("", 10, MUTED, true);
+        analyticsCaption.setLetterSpacing(0.08f);
         LinearLayout.LayoutParams captionLp = new LinearLayout.LayoutParams(-1, -2);
-        captionLp.topMargin = dp(17);
-        chart.addView(chartCaption, captionLp);
+        captionLp.topMargin = dp(16);
+        chart.addView(analyticsCaption, captionLp);
 
         weeklyChart = new FocusChartView(this);
         weeklyChart.setWeeklyMode(showWeeklyAnalytics);
+        weeklyChart.setScreenTimeMode(showScreenTimeAnalytics);
         chart.addView(weeklyChart, new LinearLayout.LayoutParams(-1, dp(220)));
         addCard(chart, 14);
 
@@ -319,7 +337,7 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, -2, 1));
         addContent(metricRow, 12);
 
-        LinearLayout usage = card("SCREEN-TIME INSIGHTS", "Your usage data stays on this device.");
+        LinearLayout usage = card("SCREEN-TIME INSIGHTS", "Usage totals and most-used apps from Android Usage Access.");
         usageStatusText = text("Checking Usage Access…", 12, MUTED, false);
         usage.addView(usageStatusText);
         usageDetailsText = text("Grant Usage Access to see today's screen time and most-used apps.", 13, WHITE, false);
@@ -570,18 +588,106 @@ public class MainActivity extends Activity {
             }
         }
         if (weeklyChart != null) {
-            if (showWeeklyAnalytics) {
-                long[] values = new long[7];
-                for (int i = 0; i < 7; i++) values[i] = AppPrefs.getDailyFocusMs(this, 6 - i);
-                weeklyChart.setValues(values);
-                if (analyticsTotal != null) analyticsTotal.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
+            long[] values;
+            if (showScreenTimeAnalytics) {
+                values = showWeeklyAnalytics ? getScreenTimeDaily() : getScreenTimeHourly();
+                if (analyticsCaption != null) analyticsCaption.setText(showWeeklyAnalytics
+                        ? "SCREEN TIME · LAST 7 DAYS" : "HOURLY SCREEN TIME · TODAY");
             } else {
-                long[] values = new long[25];
-                values[0] = AppPrefs.getLegacyTodayFocusMs(this);
-                for (int i = 0; i < 24; i++) values[i + 1] = AppPrefs.getHourlyFocusMs(this, i);
-                weeklyChart.setValues(values);
-                if (analyticsTotal != null) analyticsTotal.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
+                if (showWeeklyAnalytics) {
+                    values = new long[7];
+                    for (int i = 0; i < 7; i++) values[i] = AppPrefs.getDailyFocusMs(this, 6 - i);
+                } else {
+                    values = new long[25];
+                    values[0] = AppPrefs.getLegacyTodayFocusMs(this);
+                    for (int i = 0; i < 24; i++) values[i + 1] = AppPrefs.getHourlyFocusMs(this, i);
+                }
+                if (analyticsCaption != null) analyticsCaption.setText(showWeeklyAnalytics
+                        ? "FOCUSED TIME · LAST 7 DAYS" : "HOURLY FOCUS · TODAY");
             }
+            weeklyChart.setValues(values);
+            if (analyticsTotal != null) {
+                long total = 0L;
+                for (long value : values) total += value;
+                analyticsTotal.setText(formatDuration(total));
+            }
+        }
+    }
+
+    private long[] getScreenTimeHourly() {
+        Calendar start = Calendar.getInstance();
+        start.set(Calendar.HOUR_OF_DAY, 0);
+        start.set(Calendar.MINUTE, 0);
+        start.set(Calendar.SECOND, 0);
+        start.set(Calendar.MILLISECOND, 0);
+        long startMs = start.getTimeInMillis();
+        return aggregateUsageEvents(startMs, System.currentTimeMillis(), 24, 60L * 60L * 1000L);
+    }
+
+    private long[] getScreenTimeDaily() {
+        Calendar start = Calendar.getInstance();
+        start.set(Calendar.HOUR_OF_DAY, 0);
+        start.set(Calendar.MINUTE, 0);
+        start.set(Calendar.SECOND, 0);
+        start.set(Calendar.MILLISECOND, 0);
+        start.add(Calendar.DAY_OF_YEAR, -6);
+        long startMs = start.getTimeInMillis();
+        return aggregateUsageEvents(startMs, System.currentTimeMillis(), 7, 24L * 60L * 60L * 1000L);
+    }
+
+    private long[] aggregateUsageEvents(long startMs, long endMs, int bucketCount, long bucketMs) {
+        long[] buckets = new long[bucketCount];
+        if (!hasUsageAccess()) return buckets;
+        try {
+            UsageStatsManager manager = (UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
+            UsageEvents events = manager.queryEvents(startMs, endMs);
+            if (events == null) return buckets;
+            UsageEvents.Event event = new UsageEvents.Event();
+            String foregroundPackage = null;
+            long foregroundStart = 0L;
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event);
+                int type = event.getEventType();
+                long timestamp = event.getTimeStamp();
+                String packageName = event.getPackageName();
+                boolean foreground = type == UsageEvents.Event.MOVE_TO_FOREGROUND
+                        || (Build.VERSION.SDK_INT >= 29 && type == UsageEvents.Event.ACTIVITY_RESUMED);
+                boolean background = type == UsageEvents.Event.MOVE_TO_BACKGROUND
+                        || (Build.VERSION.SDK_INT >= 29 && type == UsageEvents.Event.ACTIVITY_PAUSED)
+                        || (Build.VERSION.SDK_INT >= 28 && type == UsageEvents.Event.SCREEN_NON_INTERACTIVE);
+                if (foreground) {
+                    if (foregroundPackage != null && foregroundStart > 0L) {
+                        addUsageInterval(buckets, startMs, foregroundStart, timestamp, bucketMs);
+                    }
+                    foregroundPackage = packageName;
+                    foregroundStart = timestamp;
+                } else if (background && foregroundPackage != null) {
+                    if (packageName == null || packageName.equals(foregroundPackage)
+                            || (Build.VERSION.SDK_INT >= 28 && type == UsageEvents.Event.SCREEN_NON_INTERACTIVE)) {
+                        addUsageInterval(buckets, startMs, foregroundStart, timestamp, bucketMs);
+                        foregroundPackage = null;
+                        foregroundStart = 0L;
+                    }
+                }
+            }
+            if (foregroundPackage != null && foregroundStart > 0L) {
+                addUsageInterval(buckets, startMs, foregroundStart, endMs, bucketMs);
+            }
+        } catch (Exception ignored) { }
+        return buckets;
+    }
+
+    private void addUsageInterval(long[] buckets, long rangeStart, long intervalStart,
+                                  long intervalEnd, long bucketMs) {
+        long from = Math.max(rangeStart, intervalStart);
+        long to = Math.max(from, intervalEnd);
+        while (from < to) {
+            int index = (int) ((from - rangeStart) / bucketMs);
+            if (index < 0 || index >= buckets.length) break;
+            long bucketEnd = rangeStart + ((long) index + 1L) * bucketMs;
+            long segmentEnd = Math.min(to, bucketEnd);
+            buckets[index] += Math.max(0L, segmentEnd - from);
+            from = segmentEnd;
         }
     }
 
