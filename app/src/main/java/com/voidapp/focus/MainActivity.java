@@ -62,6 +62,8 @@ public class MainActivity extends Activity {
     private boolean showWeeklyAnalytics = false;
     private boolean showScreenTimeAnalytics = false;
     private TextView analyticsTotal, analyticsCaption;
+    private long lastHourlyUsageChartUpdate, lastWeeklyUsageChartUpdate;
+    private long[] cachedHourlyUsage, cachedWeeklyUsage;
     private int selectedMinutes = 25;
     private String selectedTask = "Personal study";
     private String currentScreen = "home";
@@ -615,16 +617,22 @@ public class MainActivity extends Activity {
     }
 
     private long[] getScreenTimeHourly() {
+        long now = System.currentTimeMillis();
+        if (cachedHourlyUsage != null && now - lastHourlyUsageChartUpdate < 30000L) return cachedHourlyUsage.clone();
         Calendar start = Calendar.getInstance();
         start.set(Calendar.HOUR_OF_DAY, 0);
         start.set(Calendar.MINUTE, 0);
         start.set(Calendar.SECOND, 0);
         start.set(Calendar.MILLISECOND, 0);
         long startMs = start.getTimeInMillis();
-        return aggregateUsageEvents(startMs, System.currentTimeMillis(), 24, 60L * 60L * 1000L);
+        cachedHourlyUsage = aggregateUsageEvents(startMs, now, 24, 60L * 60L * 1000L);
+        lastHourlyUsageChartUpdate = now;
+        return cachedHourlyUsage.clone();
     }
 
     private long[] getScreenTimeDaily() {
+        long now = System.currentTimeMillis();
+        if (cachedWeeklyUsage != null && now - lastWeeklyUsageChartUpdate < 30000L) return cachedWeeklyUsage.clone();
         Calendar start = Calendar.getInstance();
         start.set(Calendar.HOUR_OF_DAY, 0);
         start.set(Calendar.MINUTE, 0);
@@ -632,7 +640,9 @@ public class MainActivity extends Activity {
         start.set(Calendar.MILLISECOND, 0);
         start.add(Calendar.DAY_OF_YEAR, -6);
         long startMs = start.getTimeInMillis();
-        return aggregateUsageEvents(startMs, System.currentTimeMillis(), 7, 24L * 60L * 60L * 1000L);
+        cachedWeeklyUsage = aggregateUsageEvents(startMs, now, 7, 24L * 60L * 60L * 1000L);
+        lastWeeklyUsageChartUpdate = now;
+        return cachedWeeklyUsage.clone();
     }
 
     private long[] aggregateUsageEvents(long startMs, long endMs, int bucketCount, long bucketMs) {
