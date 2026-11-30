@@ -24,6 +24,7 @@ import android.os.Looper;
 import android.os.Process;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -57,6 +58,8 @@ public class MainActivity extends Activity {
     private GoalRingView goalRing;
     private TimerRingView timerRing;
     private FocusChartView weeklyChart;
+    private boolean showWeeklyAnalytics = false;
+    private TextView analyticsTotal;
     private int selectedMinutes = 25;
     private String selectedTask = "Personal study";
     private String currentScreen = "home";
@@ -237,8 +240,12 @@ public class MainActivity extends Activity {
                 durations.addView(option, p);
             }
             LinearLayout.LayoutParams durLp = new LinearLayout.LayoutParams(-1, -2);
-            durLp.bottomMargin = dp(12);
+            durLp.bottomMargin = dp(9);
             context.addView(durations, durLp);
+            TextView editTime = secondaryButton("✎  Edit focus duration", v -> showDurationEditor());
+            LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(-1, dp(44));
+            editLp.bottomMargin = dp(10);
+            context.addView(editTime, editLp);
             context.addView(primaryButton("Start focus session", v -> startFocusSession()));
         } else {
             LinearLayout controls = new LinearLayout(this);
@@ -262,13 +269,43 @@ public class MainActivity extends Activity {
     }
 
     private void buildAnalytics() {
-        addHeader("STUDY ANALYTICS", "A clear view of your consistency.", false);
-        LinearLayout chart = card("STUDY CHARTS", "Daily focused minutes · Last 7 days");
+        addHeader("INSIGHTS", "Your focus, measured day by day.", false);
+
+        LinearLayout chart = card("FOCUS ACTIVITY", null);
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        analyticsTotal = text(formatDuration(AppPrefs.getTodayFocusMs(this)), 25, WHITE, true);
+        topRow.addView(analyticsTotal, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView liveTag = chip("TODAY", CYAN);
+        topRow.addView(liveTag);
+        chart.addView(topRow);
+
+        LinearLayout switcher = new LinearLayout(this);
+        switcher.setOrientation(LinearLayout.HORIZONTAL);
+        switcher.setPadding(dp(4), dp(4), dp(4), dp(4));
+        switcher.setBackground(roundRect(BG, 14, 0x223B82F6));
+        TextView todayTab = pill("Today", showWeeklyAnalytics ? SURFACE : INDIGO, WHITE,
+                v -> { showWeeklyAnalytics = false; render("analytics"); });
+        TextView weekTab = pill("7 days", showWeeklyAnalytics ? INDIGO : SURFACE, WHITE,
+                v -> { showWeeklyAnalytics = true; render("analytics"); });
+        switcher.addView(todayTab, new LinearLayout.LayoutParams(0, dp(40), 1));
+        LinearLayout.LayoutParams weekLp = new LinearLayout.LayoutParams(0, dp(40), 1);
+        weekLp.leftMargin = dp(5);
+        switcher.addView(weekTab, weekLp);
+        LinearLayout.LayoutParams switchLp = new LinearLayout.LayoutParams(-1, -2);
+        switchLp.topMargin = dp(17);
+        chart.addView(switcher, switchLp);
+
+        TextView chartCaption = text(showWeeklyAnalytics ? "FOCUSED TIME · LAST 7 DAYS" : "HOURLY FOCUS · TODAY",
+                10, MUTED, true);
+        chartCaption.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams captionLp = new LinearLayout.LayoutParams(-1, -2);
+        captionLp.topMargin = dp(17);
+        chart.addView(chartCaption, captionLp);
+
         weeklyChart = new FocusChartView(this);
-        chart.addView(weeklyChart, new LinearLayout.LayoutParams(-1, dp(218)));
-        TextView hint = text("Your graph grows with every completed focus session.", 11, MUTED, false);
-        hint.setPadding(0, dp(6), 0, 0);
-        chart.addView(hint);
+        weeklyChart.setWeeklyMode(showWeeklyAnalytics);
+        chart.addView(weeklyChart, new LinearLayout.LayoutParams(-1, dp(220)));
         addCard(chart, 14);
 
         LinearLayout metricRow = new LinearLayout(this);
@@ -277,7 +314,7 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(0, -2, 1));
         View gap = new View(this);
         metricRow.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
-        metricRow.addView(metricCard("COMPLETED", text(String.valueOf(AppPrefs.getTodaySessions(this)), 22, WHITE, true), "check", TEAL),
+        metricRow.addView(metricCard("SESSIONS", text(String.valueOf(AppPrefs.getTodaySessions(this)), 22, WHITE, true), "check", TEAL),
                 new LinearLayout.LayoutParams(0, -2, 1));
         addContent(metricRow, 12);
 
@@ -324,10 +361,12 @@ public class MainActivity extends Activity {
             bell.addView(icon, ip);
             row.addView(bell, new LinearLayout.LayoutParams(dp(44), dp(44)));
         } else {
-            TextView mark = text("Z", 21, CYAN, true);
-            mark.setGravity(Gravity.CENTER);
-            mark.setBackground(roundRect(0x2222D3EE, 14, 0x5522D3EE));
-            row.addView(mark, new LinearLayout.LayoutParams(dp(42), dp(42)));
+            FrameLayout mark = new FrameLayout(this);
+            mark.setBackground(roundRect(0xFF17283A, 14, 0xAA22D3EE));
+            IconView logo = new IconView(this, "logo", CYAN, 28);
+            mark.addView(logo, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+            mark.setElevation(dp(3));
+            row.addView(mark, new LinearLayout.LayoutParams(dp(44), dp(44)));
         }
         content.addView(row);
         TextView sub = text(subtitle, 13, MUTED, false);
@@ -530,9 +569,17 @@ public class MainActivity extends Activity {
             }
         }
         if (weeklyChart != null) {
-            long[] values = new long[7];
-            for (int i = 0; i < 7; i++) values[i] = AppPrefs.getDailyFocusMs(this, 6 - i);
-            weeklyChart.setValues(values);
+            if (showWeeklyAnalytics) {
+                long[] values = new long[7];
+                for (int i = 0; i < 7; i++) values[i] = AppPrefs.getDailyFocusMs(this, 6 - i);
+                weeklyChart.setValues(values);
+                if (analyticsTotal != null) analyticsTotal.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
+            } else {
+                long[] values = new long[24];
+                for (int i = 0; i < 24; i++) values[i] = AppPrefs.getHourlyFocusMs(this, i);
+                weeklyChart.setValues(values);
+                if (analyticsTotal != null) analyticsTotal.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
+            }
         }
     }
 
@@ -578,6 +625,43 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             usageDetailsText.setText("Unable to read usage details. Reopen Usage Access settings and enable ZENITH.");
         }
+    }
+
+    private void showDurationEditor() {
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(InputType.TYPE_CLASS_NUMBER);
+        input.setSingleLine(true);
+        input.setText(String.valueOf(selectedMinutes));
+        input.setSelectAllOnFocus(true);
+        input.setHint("Minutes (1–240)");
+        input.setTextColor(WHITE);
+        input.setHintTextColor(MUTED);
+        input.setPadding(dp(16), dp(12), dp(16), dp(12));
+        input.setBackground(roundRect(SURFACE, 14, 0x554F6BFF));
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setPadding(dp(22), dp(8), dp(22), 0);
+        wrap.addView(input, new LinearLayout.LayoutParams(-1, dp(52)));
+        new AlertDialog.Builder(this)
+                .setTitle("Set focus duration")
+                .setMessage("Choose any duration from 1 to 240 minutes.")
+                .setView(wrap)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    String raw = input.getText().toString().trim();
+                    try {
+                        int minutes = Integer.parseInt(raw);
+                        if (minutes < 1 || minutes > 240) {
+                            new AlertDialog.Builder(this).setMessage("Enter a value between 1 and 240 minutes.")
+                                    .setPositiveButton("OK", null).show();
+                            return;
+                        }
+                        selectedMinutes = minutes;
+                        render("focus");
+                    } catch (NumberFormatException e) {
+                        new AlertDialog.Builder(this).setMessage("Enter a valid number of minutes.")
+                                .setPositiveButton("OK", null).show();
+                    }
+                }).show();
     }
 
     private void startFocusSession() {
@@ -922,6 +1006,14 @@ public class MainActivity extends Activity {
                     break;
                 case "chevron":
                     canvas.drawLine(9, 5, 15, 12, p); canvas.drawLine(15, 12, 9, 19, p);
+                    break;
+                case "logo":
+                    p.setStrokeWidth(2.2f);
+                    PathBuilder z = new PathBuilder();
+                    z.move(5, 6).line(19, 6).line(7, 18).line(19, 18);
+                    canvas.drawPath(z.path, p);
+                    p.setStyle(Paint.Style.FILL);
+                    canvas.drawCircle(19, 5, 2, p);
                     break;
                 case "back":
                     canvas.drawLine(15, 4, 7, 12, p); canvas.drawLine(7, 12, 15, 20, p); canvas.drawLine(7, 12, 21, 12, p);
