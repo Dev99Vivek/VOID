@@ -647,21 +647,6 @@ public class MainActivity extends Activity {
         catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
     }
 
-    private LinearLayout card(String title, String subtitle) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(16), dp(16), dp(16));
-        box.setBackground(roundRect(CARD, 20, 0x18FFFFFF));
-        TextView heading = text(title, 11, CYAN, true);
-        box.addView(heading);
-        if (subtitle != null && !subtitle.isEmpty()) {
-            TextView description = text(subtitle, 13, MUTED, false);
-            description.setPadding(0, dp(7), 0, dp(9));
-            box.addView(description);
-        }
-        return box;
-    }
-
     private TextView chip(String value, int color) {
         TextView v = text(value, 9, color, true);
         v.setGravity(Gravity.CENTER);
