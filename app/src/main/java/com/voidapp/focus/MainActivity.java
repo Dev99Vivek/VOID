@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().getDecorView().setSystemUiVisibility(0);
         if (AppPrefs.isSessionActive(this) && AppPrefs.getRemainingMs(this) <= 0L) AppPrefs.completeSession(this);
+        AppPrefs.migrateLegacyTodayFocus(this);
         seedTasks();
         render("home");
     }
@@ -575,8 +576,9 @@ public class MainActivity extends Activity {
                 weeklyChart.setValues(values);
                 if (analyticsTotal != null) analyticsTotal.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
             } else {
-                long[] values = new long[24];
-                for (int i = 0; i < 24; i++) values[i] = AppPrefs.getHourlyFocusMs(this, i);
+                long[] values = new long[25];
+                values[0] = AppPrefs.getLegacyTodayFocusMs(this);
+                for (int i = 0; i < 24; i++) values[i + 1] = AppPrefs.getHourlyFocusMs(this, i);
                 weeklyChart.setValues(values);
                 if (analyticsTotal != null) analyticsTotal.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
             }
