@@ -27,7 +27,10 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
+import android.animation.ValueAnimator;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -41,13 +44,18 @@ import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int REQ_NOTIFICATIONS = 4001;
-    private static final int BG = 0xFF0F111A, CARD = 0xFF181C2A, SURFACE = 0xFF23283B;
-    private static final int INDIGO = 0xFF6366F1, BLUE = 0xFF3B82F6, CYAN = 0xFF22D3EE;
-    private static final int TEAL = 0xFF10B981, AMBER = 0xFFF59E0B, WHITE = 0xFFFFFFFF, MUTED = 0xFF94A3B8;
+    static final int BG = 0xFF0F111A, CARD = 0xFF181C2A, SURFACE = 0xFF23283B;
+    static final int INDIGO = 0xFF6366F1, BLUE = 0xFF3B82F6, CYAN = 0xFF22D3EE;
+    static final int TEAL = 0xFF10B981, AMBER = 0xFFF59E0B, WHITE = 0xFFFFFFFF, MUTED = 0xFF94A3B8;
+    private static final long DAILY_GOAL_MS = 6L * 60L * 60L * 1000L;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final List<TaskItem> tasks = new ArrayList<>();
-    private LinearLayout root, content, nav;
-    private TextView focusTimeText, sessionCountText, timerText, timerStatusText, blockedCountText, blockingStatusText, usageStatusText, usageDetailsText;
+    private LinearLayout root, content;
+    private TextView todayFocusValue, todaySessionsValue, blockedCountText, blockingStatusText;
+    private TextView timerStatusText, usageStatusText, usageDetailsText;
+    private GoalRingView goalRing;
+    private TimerRingView timerRing;
     private FocusChartView weeklyChart;
     private int selectedMinutes = 25;
     private String selectedTask = "Personal study";
@@ -56,7 +64,7 @@ public class MainActivity extends Activity {
     private final Runnable refreshLoop = new Runnable() {
         @Override public void run() {
             refreshDynamicValues();
-            handler.postDelayed(this, 1000);
+            handler.postDelayed(this, 1000L);
         }
     };
 
@@ -64,7 +72,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        if (AppPrefs.isSessionActive(this) && AppPrefs.getEndAt(this) <= System.currentTimeMillis()) AppPrefs.completeSession(this);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        if (AppPrefs.isSessionActive(this) && AppPrefs.getRemainingMs(this) <= 0L) AppPrefs.completeSession(this);
         seedTasks();
         render("home");
     }
@@ -77,14 +86,17 @@ public class MainActivity extends Activity {
         handler.post(refreshLoop);
     }
 
-    @Override protected void onPause() { super.onPause(); handler.removeCallbacks(refreshLoop); }
+    @Override protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(refreshLoop);
+    }
 
     private void seedTasks() {
         if (!tasks.isEmpty()) return;
-        tasks.add(new TaskItem("Math: Calculus", "Math", 25, false));
-        tasks.add(new TaskItem("Physics: Ray Optics", "Physics", 10, false));
-        tasks.add(new TaskItem("Chemistry: Coordination", "Chemistry", 0, false));
-        tasks.add(new TaskItem("UI/UX: Wireframe", "Coding", 60, false));
+        tasks.add(new TaskItem("Math: Calculus", "Math", 25));
+        tasks.add(new TaskItem("Physics: Ray Optics", "Physics", 10));
+        tasks.add(new TaskItem("Chemistry: Coordination", "Chemistry", 0));
+        tasks.add(new TaskItem("UI/UX: Wireframe", "Coding", 60));
     }
 
     private void render(String screen) {
@@ -92,22 +104,25 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
-        scroll.addView(content);
+        scroll.setVerticalScrollBarEnabled(false);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(18), dp(20), dp(24));
+        scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
         buildScreenContent();
-        buildBottomNav();
+        buildBottomNavigation();
         setContentView(root);
         refreshDynamicValues();
         refreshUsageStats();
     }
 
     private void buildScreenContent() {
-        content.setPadding(dp(20), dp(18), dp(20), dp(18));
         if ("home".equals(currentScreen)) buildHome();
         else if ("tasks".equals(currentScreen)) buildTasks();
         else if ("focus".equals(currentScreen)) buildFocus();
@@ -116,225 +131,321 @@ public class MainActivity extends Activity {
     }
 
     private void buildHome() {
-        header("ZENITH", "Your focus, elevated.", "⌁");
-        LinearLayout streak = horizontalCard();
-        TextView flame = label("✦  12-day streak", 14, CYAN, true);
-        flame.setGravity(Gravity.CENTER);
-        streak.addView(flame, new LinearLayout.LayoutParams(-1, dp(44)));
-        addCard(streak, 12);
+        addHeader("ZENITH", "A better rhythm starts here.", true);
+        LinearLayout streak = new LinearLayout(this);
+        streak.setGravity(Gravity.CENTER_VERTICAL);
+        streak.setPadding(dp(14), dp(10), dp(14), dp(10));
+        streak.setBackground(roundRect(0xFF1B2340, 999, 0x333B82F6));
+        IconView flame = new IconView(this, "flame", CYAN, 19);
+        streak.addView(flame, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView streakText = text("BUILD YOUR STREAK", 11, CYAN, true);
+        streakText.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams st = new LinearLayout.LayoutParams(-2, -2);
+        st.leftMargin = dp(8);
+        streak.addView(streakText, st);
+        TextView dot = text("  •  ", 12, MUTED, false);
+        streak.addView(dot);
+        TextView today = text("One focused day at a time", 11, MUTED, false);
+        streak.addView(today);
+        addContent(streak, 16);
 
-        LinearLayout goal = card("TODAY'S STUDY GOAL", "A little progress, every day.");
-        GoalRing ring = new GoalRing(this);
-        LinearLayout.LayoutParams ringLp = new LinearLayout.LayoutParams(-1, dp(190));
-        ringLp.topMargin = dp(4);
-        goal.addView(ring, ringLp);
-        TextView goalHint = label("Daily target  •  6 hours", 12, MUTED, false);
-        goalHint.setGravity(Gravity.CENTER);
-        goal.addView(goalHint);
-        
-        LinearLayout stats = horizontalCard();
-        statBlock(stats, "FOCUS TODAY", focusTimeText = label("0m", 23, WHITE, true));
-        statBlock(stats, "SESSIONS", sessionCountText = label("0", 23, WHITE, true));
-        addCard(stats, 14);
+        LinearLayout goal = card("TODAY'S STUDY GOAL", "Make your time count. Your progress updates as sessions finish.");
+        goalRing = new GoalRingView(this);
+        LinearLayout.LayoutParams ringLp = new LinearLayout.LayoutParams(-1, dp(206));
+        ringLp.topMargin = dp(2);
+        goal.addView(goalRing, ringLp);
+        TextView target = text("DAILY TARGET  ·  6 HOURS", 10, MUTED, true);
+        target.setGravity(Gravity.CENTER);
+        target.setLetterSpacing(0.1f);
+        target.setPadding(0, 0, 0, dp(4));
+        goal.addView(target);
+        addCard(goal, 14);
 
-        sectionTitle("UPCOMING", "View all", () -> render("tasks"));
+        LinearLayout metrics = new LinearLayout(this);
+        metrics.setOrientation(LinearLayout.HORIZONTAL);
+        metrics.addView(metricCard("FOCUS TODAY", todayFocusValue = text("0m", 24, WHITE, true), "clock", CYAN),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        View gap = new View(this);
+        metrics.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+        metrics.addView(metricCard("SESSIONS", todaySessionsValue = text("0", 24, WHITE, true), "check", INDIGO),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        addContent(metrics, 12);
+
+        sectionTitle("UPCOMING", "ALL TASKS", () -> render("tasks"));
         addTaskRow(tasks.get(0), true);
         addTaskRow(tasks.get(1), true);
 
-        LinearLayout blocker = card("APP BLOCKER", "Keep distracting apps out of your study sessions.");
-        blockedCountText = label("0 apps selected", 14, WHITE, true);
-        blocker.addView(blockedCountText);
-        blockingStatusText = label("Checking permissions…", 12, MUTED, false);
-        blockingStatusText.setPadding(0, dp(7), 0, dp(10));
-        blocker.addView(blockingStatusText);
-        blocker.addView(actionButton("Choose distracting apps", false, v -> startActivity(new Intent(this, BlockedAppsActivity.class))));
-        addCard(blocker, 14);
+        LinearLayout quick = card("QUICK FOCUS", "Start a focused session without losing your flow.");
+        quick.addView(primaryButton("Start 25-minute session", v -> {
+            selectedTask = "Personal study";
+            selectedMinutes = 25;
+            render("focus");
+            startFocusSession();
+        }));
+        addCard(quick, 14);
     }
 
     private void buildTasks() {
-        header("TASK MANAGER", "Small steps. Serious progress.", "⚙");
-        sectionTitle("TASK BARS", "＋ Add task", this::addTaskDialog);
+        addHeader("TASK MANAGER", "Turn your plans into progress.", false);
+        sectionTitle("TASK BARS", "+ ADD TASK", this::addTaskDialog);
         for (TaskItem task : tasks) addTaskRow(task, false);
-        LinearLayout permissions = card("FOCUS PROTECTION", "App blocking works while a focus session is active.");
-        blockedCountText = label(AppPrefs.getBlockedPackages(this).size() + " apps selected", 14, WHITE, true);
-        permissions.addView(blockedCountText);
-        blockingStatusText = label(isAccessibilityEnabled() ? "Accessibility permission enabled" : "Accessibility permission needed", 12, MUTED, false);
-        blockingStatusText.setPadding(0, dp(8), 0, dp(10));
-        permissions.addView(blockingStatusText);
-        permissions.addView(actionButton("Manage blocked apps", false, v -> startActivity(new Intent(this, BlockedAppsActivity.class))));
-        permissions.addView(actionButton("Enable app-blocking permission", false, v -> openAccessibilitySettings()));
-        addCard(permissions, 14);
+
+        LinearLayout protection = card("FOCUS PROTECTION", "Choose the apps that usually pull you away from studying.");
+        blockedCountText = text(AppPrefs.getBlockedPackages(this).size() + " apps selected", 14, WHITE, true);
+        protection.addView(blockedCountText);
+        blockingStatusText = text(isAccessibilityEnabled() ? "Accessibility permission enabled" : "Accessibility permission needed", 12, MUTED, false);
+        blockingStatusText.setPadding(0, dp(7), 0, dp(12));
+        protection.addView(blockingStatusText);
+        protection.addView(secondaryButton("Manage blocked apps", v -> startActivity(new Intent(this, BlockedAppsActivity.class))));
+        protection.addView(secondaryButton("Enable app-blocking permission", v -> openAccessibilitySettings()));
+        addCard(protection, 14);
     }
 
     private void buildFocus() {
-        header("DEEP FOCUS", "One task. One clear mind.", "⛶");
-        LinearLayout timer = card("CURRENT TASK", selectedTask);
-        TextView status = label(AppPrefs.isSessionActive(this) ? "SESSION IN PROGRESS" : "READY WHEN YOU ARE", 11, TEAL, true);
+        addHeader("DEEP FOCUS", "Protect your attention. Stay in the zone.", false);
+        LinearLayout context = card("CURRENT TASK", selectedTask);
+        TextView status = chip(AppPrefs.isSessionActive(this)
+                ? (AppPrefs.isSessionPaused(this) ? "SESSION PAUSED" : "TASK IN PROGRESS")
+                : "READY WHEN YOU ARE", AppPrefs.isSessionPaused(this) ? AMBER : TEAL);
         status.setGravity(Gravity.CENTER);
-        status.setPadding(0, dp(12), 0, dp(6));
-        timer.addView(status);
-        timerText = label(String.format(Locale.getDefault(), "%02d:00", selectedMinutes), 48, WHITE, true);
-        timerText.setGravity(Gravity.CENTER);
-        timerText.setPadding(0, dp(22), 0, dp(10));
-        timer.addView(timerText);
-        timerStatusText = label("Choose a duration and begin.", 12, MUTED, false);
-        timerStatusText.setGravity(Gravity.CENTER);
-        timer.addView(timerStatusText);
-        LinearLayout durations = horizontalCard();
-        for (int minutes : new int[]{25, 50, 90}) {
-            Button b = smallButton(minutes + " min", selectedMinutes == minutes, v -> {
-                if (!AppPrefs.isSessionActive(this)) { selectedMinutes = minutes; render("focus"); }
-            });
-            durations.addView(b, new LinearLayout.LayoutParams(0, dp(42), 1));
-        }
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(-1, -2);
-        dlp.topMargin = dp(18);
-        timer.addView(durations, dlp);
-        Button start = actionButton(AppPrefs.isSessionActive(this) ? "Focus session running" : "Start focus session", true, v -> startFocusSession());
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, dp(52));
-        slp.topMargin = dp(14);
-        timer.addView(start, slp);
-        TextView note = label("Selected apps stay blocked until the timer ends. Your session continues if you leave this screen.", 12, MUTED, false);
-        note.setGravity(Gravity.CENTER);
-        note.setPadding(0, dp(14), 0, 0);
-        timer.addView(note);
-        addCard(timer, 16);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-2, dp(28));
+        statusLp.gravity = Gravity.CENTER_HORIZONTAL;
+        statusLp.topMargin = dp(8);
+        context.addView(status, statusLp);
 
-        LinearLayout notif = card("SESSION NOTIFICATIONS", "Keep the countdown visible while you study.");
-        notif.addView(actionButton("Notification settings", false, v -> openNotificationSettings()));
-        addCard(notif, 14);
+        timerRing = new TimerRingView(this);
+        LinearLayout.LayoutParams timerLp = new LinearLayout.LayoutParams(-1, dp(292));
+        timerLp.topMargin = dp(8);
+        context.addView(timerRing, timerLp);
+
+        timerStatusText = text(AppPrefs.isSessionActive(this)
+                ? (AppPrefs.isSessionPaused(this) ? "Paused · Resume when you're ready" : "Stay focused. You've got this.")
+                : "Choose your focus block and begin.", 12, MUTED, false);
+        timerStatusText.setGravity(Gravity.CENTER);
+        timerStatusText.setPadding(0, 0, 0, dp(12));
+        context.addView(timerStatusText);
+
+        if (!AppPrefs.isSessionActive(this)) {
+            LinearLayout durations = new LinearLayout(this);
+            durations.setOrientation(LinearLayout.HORIZONTAL);
+            durations.setGravity(Gravity.CENTER);
+            for (int minutes : new int[]{25, 50, 90}) {
+                TextView option = pill(minutes + " min", selectedMinutes == minutes ? INDIGO : SURFACE,
+                        WHITE, v -> { selectedMinutes = minutes; render("focus"); });
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(42), 1);
+                p.setMargins(dp(4), 0, dp(4), 0);
+                durations.addView(option, p);
+            }
+            LinearLayout.LayoutParams durLp = new LinearLayout.LayoutParams(-1, -2);
+            durLp.bottomMargin = dp(12);
+            context.addView(durations, durLp);
+            context.addView(primaryButton("Start focus session", v -> startFocusSession()));
+        } else {
+            LinearLayout controls = new LinearLayout(this);
+            controls.setOrientation(LinearLayout.HORIZONTAL);
+            TextView pause = pill(AppPrefs.isSessionPaused(this) ? "Resume" : "Pause", BLUE, WHITE,
+                    v -> togglePause());
+            TextView end = pill("End session", SURFACE, MUTED, v -> confirmEndSession());
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(50), 1);
+            cp.rightMargin = dp(6);
+            controls.addView(pause, cp);
+            LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0, dp(50), 1);
+            ep.leftMargin = dp(6);
+            controls.addView(end, ep);
+            context.addView(controls);
+        }
+        addCard(context, 14);
+
+        LinearLayout next = card("TASK BAR MENU", "Switch tasks or continue with another subject.");
+        next.addView(secondaryButton("View all tasks", v -> render("tasks")));
+        addCard(next, 14);
     }
 
     private void buildAnalytics() {
-        header("STUDY ANALYTICS", "See the effort add up.", "⌁");
-        LinearLayout chart = card("STUDY CHARTS", "Your completed focus time over the last 7 days.");
+        addHeader("STUDY ANALYTICS", "A clear view of your consistency.", false);
+        LinearLayout chart = card("STUDY CHARTS", "Daily focused minutes · Last 7 days");
         weeklyChart = new FocusChartView(this);
-        chart.addView(weeklyChart, new LinearLayout.LayoutParams(-1, dp(180)));
+        chart.addView(weeklyChart, new LinearLayout.LayoutParams(-1, dp(218)));
+        TextView hint = text("Your graph grows with every completed focus session.", 11, MUTED, false);
+        hint.setPadding(0, dp(6), 0, 0);
+        chart.addView(hint);
         addCard(chart, 14);
-        LinearLayout metrics = horizontalCard();
-        LinearLayout focus = new LinearLayout(this);
-        focus.setOrientation(LinearLayout.VERTICAL);
-        focus.addView(label("FOCUS TIME", 10, MUTED, true));
-        focus.addView(label(AppPrefs.getTodayFocusMs(this) / 60000 + " min", 24, WHITE, true));
-        metrics.addView(focus, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout sessions = new LinearLayout(this);
-        sessions.setOrientation(LinearLayout.VERTICAL);
-        sessions.addView(label("SESSIONS", 10, MUTED, true));
-        sessions.addView(label(String.valueOf(AppPrefs.getTodaySessions(this)), 24, WHITE, true));
-        metrics.addView(sessions, new LinearLayout.LayoutParams(0, -2, 1));
-        addCard(metrics, 14);
+
+        LinearLayout metricRow = new LinearLayout(this);
+        metricRow.setOrientation(LinearLayout.HORIZONTAL);
+        metricRow.addView(metricCard("FOCUS TIME", text(formatDuration(AppPrefs.getTodayFocusMs(this)), 22, WHITE, true), "clock", CYAN),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        View gap = new View(this);
+        metricRow.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+        metricRow.addView(metricCard("COMPLETED", text(String.valueOf(AppPrefs.getTodaySessions(this)), 22, WHITE, true), "check", TEAL),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        addContent(metricRow, 12);
+
         LinearLayout usage = card("SCREEN-TIME INSIGHTS", "Your usage data stays on this device.");
-        usageStatusText = label("Checking Usage Access…", 12, MUTED, false);
+        usageStatusText = text("Checking Usage Access…", 12, MUTED, false);
         usage.addView(usageStatusText);
-        usageDetailsText = label("Grant Usage Access to see today's screen time and most-used apps.", 13, WHITE, false);
+        usageDetailsText = text("Grant Usage Access to see today's screen time and most-used apps.", 13, WHITE, false);
         usageDetailsText.setPadding(0, dp(10), 0, dp(12));
         usage.addView(usageDetailsText);
-        usage.addView(actionButton("Open Usage Access settings", false, v -> openUsageSettings()));
+        usage.addView(secondaryButton("Open Usage Access settings", v -> openUsageSettings()));
         addCard(usage, 14);
     }
 
     private void buildProfile() {
-        header("ZENITH", "Your study space, your rules.", "●");
-        LinearLayout privacy = card("PRIVACY FIRST", "No account. No ads. No analytics SDK. Your focus history stays on this device.");
-        privacy.addView(actionButton("Notification settings", false, v -> openNotificationSettings()));
-        privacy.addView(actionButton("Usage Access settings", false, v -> openUsageSettings()));
-        addCard(privacy, 14);
-        LinearLayout block = card("APP BLOCKING", "Choose which apps should be blocked during a focus session.");
-        block.addView(actionButton("Manage blocked apps", false, v -> startActivity(new Intent(this, BlockedAppsActivity.class))));
-        block.addView(actionButton("Accessibility settings", false, v -> openAccessibilitySettings()));
-        addCard(block, 14);
-        LinearLayout about = card("ABOUT ZENITH", "Focus deeper. Achieve further.");
-        about.addView(label("ZENITH • Study Planner & Focus Tracker • v1.0", 12, MUTED, false));
-        addCard(about, 14);
+        addHeader("YOUR SPACE", "Your study space, your rules.", false);
+        LinearLayout brand = card("ZENITH", "Focus deeper. Achieve further.");
+        TextView version = text("STUDY PLANNER  ·  FOCUS TRACKER  ·  V1.1", 10, MUTED, true);
+        version.setLetterSpacing(0.08f);
+        brand.addView(version);
+        addCard(brand, 14);
+
+        LinearLayout privacy = card("PRIVACY FIRST", "No account, no ads and no analytics SDK. Your focus history stays on this device.");
+        privacy.addView(secondaryButton("Notification settings", v -> openNotificationSettings()));
+        privacy.addView(secondaryButton("Usage Access settings", v -> openUsageSettings()));
+        addCard(privacy, 12);
+
+        LinearLayout block = card("APP BLOCKING", "Select apps to block during an active focus session.");
+        block.addView(secondaryButton("Manage blocked apps", v -> startActivity(new Intent(this, BlockedAppsActivity.class))));
+        block.addView(secondaryButton("Accessibility settings", v -> openAccessibilitySettings()));
+        addCard(block, 12);
     }
 
-    private void header(String title, String subtitle, String right) {
+    private void addHeader(String title, String subtitle, boolean notificationAction) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brand = label(title, 15, WHITE, true);
-        brand.setLetterSpacing(0.12f);
+        TextView brand = text(title, 17, WHITE, true);
+        brand.setLetterSpacing(0.13f);
         row.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView action = label(right, 20, MUTED, true);
-        row.addView(action);
+        if (notificationAction) {
+            FrameLayout bell = new FrameLayout(this);
+            bell.setBackground(roundRect(CARD, 14, 0x22FFFFFF));
+            IconView icon = new IconView(this, "bell", MUTED, 21);
+            FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER);
+            bell.addView(icon, ip);
+            row.addView(bell, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        } else {
+            TextView mark = text("Z", 21, CYAN, true);
+            mark.setGravity(Gravity.CENTER);
+            mark.setBackground(roundRect(0x2222D3EE, 14, 0x5522D3EE));
+            row.addView(mark, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        }
         content.addView(row);
-        TextView sub = label(subtitle, 13, MUTED, false);
-        sub.setPadding(0, dp(8), 0, dp(18));
+        TextView sub = text(subtitle, 13, MUTED, false);
+        sub.setPadding(0, dp(7), 0, dp(13));
         content.addView(sub);
     }
 
-    private LinearLayout card(String title, String description) {
+    private LinearLayout card(String title, String subtitle) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(16), dp(16), dp(16));
-        box.setBackground(roundRect(CARD, 18, 0x14FFFFFF));
-        TextView t = label(title, 11, CYAN, true);
-        t.setLetterSpacing(0.08f);
-        box.addView(t);
-        if (description != null && !description.isEmpty()) {
-            TextView d = label(description, 13, MUTED, false);
-            d.setPadding(0, dp(7), 0, dp(8));
-            box.addView(d);
+        box.setBackground(roundRect(CARD, 20, 0x18FFFFFF));
+        TextView heading = text(title, 11, CYAN, true);
+        heading.setLetterSpacing(0.09f);
+        box.addView(heading);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView description = text(subtitle, 13, MUTED, false);
+            description.setPadding(0, dp(7), 0, dp(8));
+            box.addView(description);
         }
         return box;
     }
 
-    private void addCard(View view, int top) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = dp(top);
-        content.addView(view, p);
-    }
-
-    private LinearLayout horizontalCard() {
+    private View metricCard(String caption, TextView value, String icon, int tint) {
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.HORIZONTAL);
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(16), dp(14), dp(16), dp(14));
-        box.setBackground(roundRect(CARD, 18, 0x14FFFFFF));
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(13), dp(12), dp(14));
+        box.setBackground(roundRect(CARD, 18, 0x18FFFFFF));
+        FrameLayout iconWrap = new FrameLayout(this);
+        iconWrap.setBackground(roundRect(0x223B82F6, 12, 0));
+        IconView glyph = new IconView(this, icon, tint, 18);
+        iconWrap.addView(glyph, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        box.addView(iconWrap, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TextView cap = text(caption, 9, MUTED, true);
+        cap.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.topMargin = dp(11);
+        box.addView(cap, cp);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
+        vp.topMargin = dp(4);
+        box.addView(value, vp);
         return box;
     }
 
-    private void statBlock(LinearLayout parent, String title, TextView value) {
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(label(title, 10, MUTED, true));
-        col.addView(value);
-        parent.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-    }
-
-    private void sectionTitle(String title, String action, Runnable callback) {
+    private void sectionTitle(String title, String action, Runnable click) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(20), 0, dp(10));
-        TextView t = label(title, 12, WHITE, true);
-        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView a = label(action, 12, CYAN, true);
-        a.setOnClickListener(v -> callback.run());
+        row.setPadding(0, dp(22), 0, dp(11));
+        TextView h = text(title, 12, WHITE, true);
+        h.setLetterSpacing(0.1f);
+        row.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView a = text(action, 10, CYAN, true);
+        a.setLetterSpacing(0.06f);
+        a.setOnClickListener(v -> click.run());
         row.addView(a);
         content.addView(row);
     }
 
     private void addTaskRow(TaskItem task, boolean compact) {
-        LinearLayout row = horizontalCard();
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(12), dp(12), dp(12));
-        TextView check = label(task.done ? "✓" : "○", 20, task.done ? TEAL : MUTED, true);
+        row.setBackground(roundRect(CARD, 17, 0x18FFFFFF));
+
+        TextView check = text(task.done ? "✓" : "", 14, WHITE, true);
+        check.setGravity(Gravity.CENTER);
+        check.setBackground(roundRect(task.done ? TEAL : SURFACE, 999, 0));
+        row.addView(check, new LinearLayout.LayoutParams(dp(26), dp(26)));
         check.setOnClickListener(v -> { task.done = !task.done; render(currentScreen); });
-        row.addView(check);
+
         LinearLayout details = new LinearLayout(this);
         details.setOrientation(LinearLayout.VERTICAL);
-        details.setPadding(dp(12), 0, dp(6), 0);
-        TextView name = label(task.name, 14, WHITE, true);
+        details.setPadding(dp(11), 0, dp(8), 0);
+        TextView name = text(task.name, 13, WHITE, true);
         details.addView(name);
-        TextView meta = label(task.subject + "   •   " + (task.done ? "Completed" : task.progress + "% complete"), 11, task.done ? TEAL : MUTED, false);
-        meta.setPadding(0, dp(5), 0, dp(7));
-        details.addView(meta);
+        LinearLayout tags = new LinearLayout(this);
+        tags.setGravity(Gravity.CENTER_VERTICAL);
+        TextView subject = chip(task.subject.toUpperCase(Locale.US), INDIGO);
+        tags.addView(subject);
+        TextView state = chip(task.done ? "COMPLETED" : (task.progress > 0 ? "IN PROGRESS" : "PENDING"),
+                task.done ? TEAL : (task.progress > 0 ? TEAL : AMBER));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, dp(22));
+        sp.leftMargin = dp(6);
+        tags.addView(state, sp);
+        LinearLayout.LayoutParams tagp = new LinearLayout.LayoutParams(-2, -2);
+        tagp.topMargin = dp(7);
+        details.addView(tags, tagp);
+
+        LinearLayout progressRow = new LinearLayout(this);
+        progressRow.setGravity(Gravity.CENTER_VERTICAL);
         View track = new View(this);
-        track.setBackground(roundRect(SURFACE, 5, 0));
-        details.addView(track, new LinearLayout.LayoutParams(-1, dp(5)));
+        track.setBackground(roundRect(SURFACE, 99, 0));
+        FrameLayout progress = new FrameLayout(this);
+        progress.addView(track, new FrameLayout.LayoutParams(-1, dp(5), Gravity.CENTER_VERTICAL));
+        View fill = new View(this);
+        GradientDrawable fillBg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{INDIGO, BLUE, CYAN});
+        fillBg.setCornerRadius(dp(99));
+        fill.setBackground(fillBg);
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(
+                Math.max(dp(4), (int) (dp(104) * (task.done ? 1f : task.progress / 100f))), dp(5), Gravity.CENTER_VERTICAL);
+        progress.addView(fill, fp);
+        progressRow.addView(progress, new LinearLayout.LayoutParams(0, dp(8), 1));
+        TextView percent = text(task.done ? "100%" : task.progress + "%", 9, MUTED, false);
+        percent.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams per = new LinearLayout.LayoutParams(dp(34), dp(14));
+        progressRow.addView(percent, per);
+        LinearLayout.LayoutParams prp = new LinearLayout.LayoutParams(-1, -2);
+        prp.topMargin = dp(8);
+        details.addView(progressRow, prp);
         row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+
+        IconView arrow = new IconView(this, "chevron", MUTED, 16);
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(18), dp(24)));
         row.setOnClickListener(v -> { selectedTask = task.name; render("focus"); });
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.bottomMargin = dp(8);
-        content.addView(row, p);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+        rp.bottomMargin = dp(8);
+        content.addView(row, rp);
     }
 
     private void addTaskDialog() {
@@ -345,47 +456,77 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Add", (dialog, which) -> {
                     String name = input.getText().toString().trim();
-                    if (!name.isEmpty()) { tasks.add(new TaskItem(name, "Study", 0, false)); render("tasks"); }
+                    if (!name.isEmpty()) { tasks.add(new TaskItem(name, "Study", 0)); render("tasks"); }
                 }).show();
     }
 
-    private void buildBottomNav() {
-        nav = new LinearLayout(this);
-        nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(6), dp(8), dp(6), dp(8));
-        nav.setBackgroundColor(CARD);
-        String[][] items = {{"⌂","Home","home"},{"☷","Tasks","tasks"},{"◉","Focus","focus"},{"▥","Insights","analytics"},{"○","Profile","profile"}};
-        for (String[] item : items) {
+    private void buildBottomNavigation() {
+        FrameLayout holder = new FrameLayout(this);
+        holder.setBackgroundColor(CARD);
+        View divider = new View(this);
+        divider.setBackgroundColor(0x22FFFFFF);
+        FrameLayout.LayoutParams dpLine = new FrameLayout.LayoutParams(-1, dp(1), Gravity.TOP);
+        holder.addView(divider, dpLine);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(5), dp(7), dp(5), dp(4));
+        String[][] navItems = {
+                {"home", "Home"}, {"tasks", "Tasks"}, {"", ""}, {"analytics", "Insights"}, {"profile", "Profile"}
+        };
+        for (String[] item : navItems) {
+            if (item[0].isEmpty()) {
+                row.addView(new View(this), new LinearLayout.LayoutParams(0, dp(54), 1));
+                continue;
+            }
+            boolean selected = currentScreen.equals(item[0]);
             LinearLayout tab = new LinearLayout(this);
             tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER);
-            TextView icon = label(item[0], 19, currentScreen.equals(item[2]) ? CYAN : MUTED, true);
-            TextView name = label(item[1], 9, currentScreen.equals(item[2]) ? WHITE : MUTED, false);
-            name.setPadding(0, dp(2), 0, 0);
-            tab.addView(icon);
-            tab.addView(name);
-            tab.setOnClickListener(v -> render(item[2]));
-            nav.addView(tab, new LinearLayout.LayoutParams(0, dp(48), 1));
+            IconView glyph = new IconView(this, item[0], selected ? CYAN : MUTED, 21);
+            tab.addView(glyph, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            TextView caption = text(item[1], 9, selected ? WHITE : MUTED, selected);
+            caption.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+            cp.topMargin = dp(3);
+            tab.addView(caption, cp);
+            tab.setOnClickListener(v -> render(item[0]));
+            row.addView(tab, new LinearLayout.LayoutParams(0, dp(54), 1));
         }
-        root.addView(nav, new LinearLayout.LayoutParams(-1, dp(62)));
+        holder.addView(row, new FrameLayout.LayoutParams(-1, dp(66), Gravity.BOTTOM));
+
+        TextView fab = new TextView(this);
+        fab.setText("+");
+        fab.setTextSize(32);
+        fab.setTextColor(WHITE);
+        fab.setGravity(Gravity.CENTER);
+        fab.setBackground(roundRect(BLUE, 999, 0x6622D3EE));
+        fab.setElevation(dp(8));
+        fab.setOnClickListener(v -> addTaskDialog());
+        FrameLayout.LayoutParams fabp = new FrameLayout.LayoutParams(dp(54), dp(54), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        fabp.topMargin = dp(2);
+        holder.addView(fab, fabp);
+        root.addView(holder, new LinearLayout.LayoutParams(-1, dp(72)));
     }
 
     private void refreshDynamicValues() {
-        if (focusTimeText != null) focusTimeText.setText(formatDuration(AppPrefs.getTodayFocusMs(this)));
-        if (sessionCountText != null) sessionCountText.setText(String.valueOf(AppPrefs.getTodaySessions(this)));
+        long today = AppPrefs.getTodayFocusMs(this);
+        if (todayFocusValue != null) todayFocusValue.setText(formatDuration(today));
+        if (todaySessionsValue != null) todaySessionsValue.setText(String.valueOf(AppPrefs.getTodaySessions(this)));
         if (blockedCountText != null) blockedCountText.setText(AppPrefs.getBlockedPackages(this).size() + " apps selected");
         if (blockingStatusText != null) {
-            blockingStatusText.setText(isAccessibilityEnabled() ? "App-blocking permission enabled." : "Enable Accessibility permission to block selected apps.");
-            blockingStatusText.setTextColor(isAccessibilityEnabled() ? TEAL : MUTED);
+            boolean enabled = isAccessibilityEnabled();
+            blockingStatusText.setText(enabled ? "App-blocking permission enabled." : "Enable Accessibility permission to block selected apps.");
+            blockingStatusText.setTextColor(enabled ? TEAL : MUTED);
         }
-        if (timerText != null) {
-            if (AppPrefs.isSessionActive(this)) {
-                long remaining = Math.max(0, AppPrefs.getEndAt(this) - System.currentTimeMillis());
-                timerText.setText(formatClock(remaining));
-                timerStatusText.setText(notificationsAllowed() ? "FOCUS SESSION ACTIVE  •  NOTIFICATION ENABLED" : "SESSION ACTIVE  •  ENABLE ZENITH NOTIFICATIONS");
-            } else {
-                timerText.setText(String.format(Locale.getDefault(), "%02d:00", selectedMinutes));
-                timerStatusText.setText("Choose a duration and begin.");
+        if (goalRing != null) goalRing.setProgress(today / (float) DAILY_GOAL_MS, today);
+        if (timerRing != null) {
+            long total = AppPrefs.isSessionActive(this) ? AppPrefs.getDurationMs(this) : selectedMinutes * 60000L;
+            long remaining = AppPrefs.isSessionActive(this) ? AppPrefs.getRemainingMs(this) : total;
+            timerRing.setTime(remaining, total, AppPrefs.isSessionPaused(this));
+            if (AppPrefs.isSessionActive(this) && remaining <= 0) {
+                AppPrefs.completeSession(this);
+                refreshDynamicValues();
             }
         }
         if (weeklyChart != null) {
@@ -402,121 +543,415 @@ public class MainActivity extends Activity {
             usageDetailsText.setText("Allow ZENITH to view app usage for screen-time insights.");
             return;
         }
-        usageStatusText.setText("Usage Access enabled  •  Today's overview");
+        usageStatusText.setText("Usage Access enabled · Today's overview");
         try {
             long now = System.currentTimeMillis();
             Calendar cal = Calendar.getInstance();
-            cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0);
+            cal.set(Calendar.HOUR_OF_DAY, 0);
+            cal.set(Calendar.MINUTE, 0);
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
             UsageStatsManager manager = (UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
             List<UsageStats> stats = manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, cal.getTimeInMillis(), now);
             Map<String, Long> totals = new HashMap<>();
-            if (stats != null) for (UsageStats s : stats) if (s.getTotalTimeInForeground() > 0 && !getPackageName().equals(s.getPackageName())) totals.put(s.getPackageName(), totals.getOrDefault(s.getPackageName(), 0L) + s.getTotalTimeInForeground());
+            if (stats != null) for (UsageStats stat : stats) {
+                if (stat.getTotalTimeInForeground() > 0 && !getPackageName().equals(stat.getPackageName())) {
+                    totals.put(stat.getPackageName(), totals.getOrDefault(stat.getPackageName(), 0L) + stat.getTotalTimeInForeground());
+                }
+            }
             List<Map.Entry<String, Long>> ranked = new ArrayList<>(totals.entrySet());
-            ranked.sort((a,b) -> Long.compare(b.getValue(), a.getValue()));
-            long total = 0; for (long value : totals.values()) total += value;
+            ranked.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+            long total = 0;
+            for (long value : totals.values()) total += value;
             StringBuilder out = new StringBuilder("Total screen time: ").append(formatDuration(total));
             PackageManager pm = getPackageManager();
             int shown = 0;
-            for (Map.Entry<String, Long> e : ranked) {
-                if (shown++ >= 4) break;
-                String name = e.getKey();
-                try { name = pm.getApplicationLabel(pm.getApplicationInfo(e.getKey(), 0)).toString(); } catch (Exception ignored) { }
-                out.append("\n").append(name).append("  ·  ").append(formatDuration(e.getValue()));
+            for (Map.Entry<String, Long> entry : ranked) {
+                if (shown >= 4) break;
+                String name = entry.getKey();
+                try { name = pm.getApplicationLabel(pm.getApplicationInfo(entry.getKey(), 0)).toString(); }
+                catch (Exception ignored) { }
+                out.append("\n").append(name).append(" · ").append(formatDuration(entry.getValue()));
+                shown++;
             }
             usageDetailsText.setText(out.toString());
-        } catch (Exception e) { usageDetailsText.setText("Unable to read usage details. Reopen Usage Access settings and enable ZENITH."); }
+        } catch (Exception e) {
+            usageDetailsText.setText("Unable to read usage details. Reopen Usage Access settings and enable ZENITH.");
+        }
     }
 
     private void startFocusSession() {
         if (AppPrefs.isSessionActive(this)) return;
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+        }
         AppPrefs.startSession(this, selectedMinutes);
         FocusSessionService.start(this);
         refreshDynamicValues();
     }
 
+    private void togglePause() {
+        if (AppPrefs.isSessionPaused(this)) AppPrefs.resumeSession(this);
+        else AppPrefs.pauseSession(this);
+        refreshDynamicValues();
+        render("focus");
+    }
+
+    private void confirmEndSession() {
+        new AlertDialog.Builder(this)
+                .setTitle("End focus session?")
+                .setMessage("Your completed focus time will be saved.")
+                .setNegativeButton("Keep studying", null)
+                .setPositiveButton("End session", (dialog, which) -> {
+                    AppPrefs.endSession(this);
+                    FocusSessionService.stop(this);
+                    render("focus");
+                }).show();
+    }
+
     private boolean hasUsageAccess() {
-        try { AppOpsManager ops = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE); return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName()) == AppOpsManager.MODE_ALLOWED; }
-        catch (Exception e) { return false; }
+        try {
+            AppOpsManager ops = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+            return ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName()) == AppOpsManager.MODE_ALLOWED;
+        } catch (Exception e) { return false; }
     }
 
     private boolean isAccessibilityEnabled() {
         String enabled = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
         if (enabled == null) return false;
         String expected = new ComponentName(this, AppBlockAccessibilityService.class).flattenToString();
-        TextUtils.SimpleStringSplitter splitter = new TextUtils.SimpleStringSplitter(':'); splitter.setString(enabled);
+        TextUtils.SimpleStringSplitter splitter = new TextUtils.SimpleStringSplitter(':');
+        splitter.setString(enabled);
         while (splitter.hasNext()) if (expected.equalsIgnoreCase(splitter.next())) return true;
         return false;
     }
 
     private boolean notificationsAllowed() {
         NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        if (manager == null || !manager.areNotificationsEnabled()) return false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            android.app.NotificationChannel channel = manager.getNotificationChannel("void_focus_session");
-            return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
-        }
-        return true;
+        return manager != null && manager.areNotificationsEnabled();
     }
 
     private void openNotificationSettings() {
-        try { Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS); i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()); startActivity(i); }
+        try {
+            Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(intent);
+        } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+    }
+    private void openUsageSettings() {
+        try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
         catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
     }
-    private void openUsageSettings() { try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); } }
-    private void openAccessibilitySettings() { try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); } }
+    private void openAccessibilitySettings() {
+        try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+        catch (Exception e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+    }
 
-    private Button actionButton(String title, boolean primary, View.OnClickListener listener) {
-        Button b = new Button(this);
-        b.setText(title); b.setAllCaps(false); b.setTextSize(13); b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setTextColor(primary ? WHITE : WHITE); b.setPadding(dp(12), dp(6), dp(12), dp(6));
-        b.setBackground(roundRect(primary ? BLUE : SURFACE, 14, 0));
-        b.setOnClickListener(listener);
-        return b;
+    private LinearLayout card(String title, String subtitle) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(16), dp(16), dp(16));
+        box.setBackground(roundRect(CARD, 20, 0x18FFFFFF));
+        TextView heading = text(title, 11, CYAN, true);
+        box.addView(heading);
+        if (subtitle != null && !subtitle.isEmpty()) {
+            TextView description = text(subtitle, 13, MUTED, false);
+            description.setPadding(0, dp(7), 0, dp(9));
+            box.addView(description);
+        }
+        return box;
     }
-    private Button smallButton(String title, boolean active, View.OnClickListener listener) {
-        Button b = actionButton(title, active, listener); b.setTextSize(12); b.setPadding(dp(2), 0, dp(2), 0);
-        b.setBackground(roundRect(active ? INDIGO : SURFACE, 999, 0)); return b;
+
+    private TextView chip(String value, int color) {
+        TextView v = text(value, 9, color, true);
+        v.setGravity(Gravity.CENTER);
+        v.setPadding(dp(8), 0, dp(8), 0);
+        v.setBackground(roundRect(withAlpha(color, 0x22), 999, 0));
+        return v;
     }
-    private TextView label(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+
+    private TextView pill(String value, int bg, int fg, View.OnClickListener listener) {
+        TextView v = text(value, 13, fg, true);
+        v.setGravity(Gravity.CENTER);
+        v.setBackground(roundRect(bg, 999, 0x22FFFFFF));
+        v.setOnClickListener(listener);
+        return v;
+    }
+
+    private TextView primaryButton(String value, View.OnClickListener listener) {
+        TextView v = pill(value, BLUE, WHITE, listener);
+        v.setTextSize(14);
+        v.setElevation(dp(2));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(50));
+        p.topMargin = dp(6);
+        v.setLayoutParams(p);
+        return v;
+    }
+
+    private TextView secondaryButton(String value, View.OnClickListener listener) {
+        TextView v = pill(value, SURFACE, WHITE, listener);
+        v.setGravity(Gravity.CENTER_VERTICAL);
+        v.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(46));
+        p.topMargin = dp(8);
+        v.setLayoutParams(p);
+        return v;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setIncludeFontPadding(false);
+        t.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
         return t;
     }
-    private GradientDrawable roundRect(int color, int radius, int stroke) {
-        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius));
-        if (stroke != 0) d.setStroke(dp(1), stroke); return d;
+
+    private void addContent(View view, int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = dp(top);
+        content.addView(view, p);
     }
-    private int dp(float value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+    private void addCard(View view, int top) { addContent(view, top); }
+
+    private GradientDrawable roundRect(int color, int radius, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        if (stroke != 0) d.setStroke(dp(1), stroke);
+        return d;
+    }
+    private int withAlpha(int color, int alpha) { return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24); }
+    private int dp(float value) { return (int) (value * getResources().getDisplayMetrics().density + 0.5f); }
 
     static String formatDuration(long millis) {
-        long minutes = Math.max(0, millis / 60000L), hours = minutes / 60, mins = minutes % 60;
+        long minutes = Math.max(0, millis / 60000L);
+        long hours = minutes / 60L;
+        long mins = minutes % 60L;
         return hours > 0 ? hours + "h " + mins + "m" : mins + "m";
     }
     static String formatClock(long millis) {
         long seconds = Math.max(0, millis / 1000L);
-        return String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60);
+        return String.format(Locale.US, "%02d:%02d", seconds / 60L, seconds % 60L);
     }
 
     private static class TaskItem {
-        final String name, subject; final int progress; boolean done;
-        TaskItem(String name, String subject, int progress, boolean done) { this.name=name; this.subject=subject; this.progress=progress; this.done=done; }
+        final String name, subject;
+        final int progress;
+        boolean done;
+        TaskItem(String name, String subject, int progress) {
+            this.name = name;
+            this.subject = subject;
+            this.progress = progress;
+        }
     }
 
-    private class GoalRing extends View {
+    private class GoalRingView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        GoalRing(Context c) { super(c); }
-        @Override protected void onDraw(Canvas c) {
-            super.onDraw(c);
-            float cx=getWidth()/2f, cy=getHeight()/2f, r=dp(68);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(9)); p.setStrokeCap(Paint.Cap.ROUND);
-            p.setColor(SURFACE); c.drawCircle(cx,cy,r,p);
-            p.setColor(INDIGO); c.drawArc(new RectF(cx-r,cy-r,cx+r,cy+r),-90,205,false,p);
-            p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setColor(MUTED); p.setTextSize(dp(11));
-            c.drawText("Today's study goal",cx,cy-dp(13),p);
-            p.setColor(WHITE); p.setTypeface(Typeface.create(Typeface.DEFAULT,Typeface.BOLD)); p.setTextSize(dp(29));
-            c.drawText("4.5 hrs",cx,cy+dp(17),p);
-            p.setTypeface(Typeface.DEFAULT); p.setColor(MUTED); p.setTextSize(dp(11)); c.drawText("/ 6 hrs",cx,cy+dp(36),p);
+        private float progress;
+        private long focusMs;
+        GoalRingView(Context context) {
+            super(context);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+        void setProgress(float value, long focus) {
+            progress = Math.max(0f, Math.min(1f, value));
+            focusMs = focus;
+            invalidate();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float radius = dp(70);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(dp(10));
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(SURFACE);
+            canvas.drawCircle(cx, cy, radius, p);
+            p.setColor(INDIGO);
+            p.setShadowLayer(dp(10), 0, 0, 0x556366F1);
+            RectF oval = new RectF(cx - radius, cy - radius, cx + radius, cy + radius);
+            canvas.drawArc(oval, -90, 360f * progress, false, p);
+            p.clearShadowLayer();
+            p.setStyle(Paint.Style.FILL);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(MUTED);
+            p.setTextSize(dp(11));
+            canvas.drawText("Today's study goal", cx, cy - dp(15), p);
+            p.setColor(WHITE);
+            p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            p.setTextSize(dp(28));
+            canvas.drawText(formatGoal(focusMs), cx, cy + dp(17), p);
+            p.setTypeface(Typeface.DEFAULT);
+            p.setColor(MUTED);
+            p.setTextSize(dp(11));
+            canvas.drawText("of 6 hours", cx, cy + dp(37), p);
+        }
+        private String formatGoal(long ms) {
+            double hours = ms / 3600000.0;
+            return String.format(Locale.US, "%.1fh", hours);
+        }
+    }
+
+    private class TimerRingView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private long remainingMs = 25L * 60000L;
+        private long totalMs = 25L * 60000L;
+        private boolean paused;
+        private float pulse = 0.65f;
+        private ValueAnimator animator;
+
+        TimerRingView(Context context) {
+            super(context);
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        }
+        void setTime(long remaining, long total, boolean isPaused) {
+            remainingMs = Math.max(0L, remaining);
+            totalMs = Math.max(1L, total);
+            paused = isPaused;
+            invalidate();
+        }
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            animator = ValueAnimator.ofFloat(0.45f, 0.95f);
+            animator.setDuration(1500L);
+            animator.setRepeatMode(ValueAnimator.REVERSE);
+            animator.setRepeatCount(ValueAnimator.INFINITE);
+            animator.setInterpolator(new LinearInterpolator());
+            animator.addUpdateListener(a -> { pulse = (float) a.getAnimatedValue(); invalidate(); });
+            animator.start();
+        }
+        @Override protected void onDetachedFromWindow() {
+            if (animator != null) animator.cancel();
+            animator = null;
+            super.onDetachedFromWindow();
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float radius = Math.min(getWidth(), getHeight()) * 0.36f;
+            RectF arc = new RectF(cx - radius, cy - radius, cx + radius, cy + radius);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(dp(11));
+            p.setColor(SURFACE);
+            canvas.drawArc(arc, -90, 360, false, p);
+            p.setColor(withAlpha(CYAN, (int) (65 + 75 * pulse)));
+            p.setShadowLayer(dp(16), 0, 0, withAlpha(CYAN, 100));
+            canvas.drawArc(arc, -90, 360, false, p);
+            p.clearShadowLayer();
+            float progress = Math.max(0f, Math.min(1f, remainingMs / (float) totalMs));
+            p.setStrokeWidth(dp(10));
+            p.setColor(paused ? AMBER : CYAN);
+            p.setShadowLayer(dp(12), 0, 0, withAlpha(paused ? AMBER : CYAN, 150));
+            canvas.drawArc(arc, -90, 360f * progress, false, p);
+            p.clearShadowLayer();
+
+            p.setStyle(Paint.Style.FILL);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(WHITE);
+            p.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+            p.setTextSize(dp(43));
+            canvas.drawText(formatClock(remainingMs), cx, cy + dp(10), p);
+            p.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            p.setTextSize(dp(10));
+            p.setColor(paused ? AMBER : CYAN);
+            canvas.drawText(paused ? "PAUSED" : (AppPrefs.isSessionActive(MainActivity.this) ? "FOCUS IN PROGRESS" : "READY TO FOCUS"),
+                    cx, cy + dp(34), p);
+            p.setColor(MUTED);
+            p.setTextSize(dp(10));
+            p.setTypeface(Typeface.DEFAULT);
+            canvas.drawText("BREATHE  •  RESET  •  FOCUS", cx, cy + radius + dp(32), p);
+        }
+    }
+
+    private static class IconView extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String name;
+        private final int tint;
+        IconView(Context context, String name, int tint, int size) {
+            super(context);
+            this.name = name;
+            this.tint = tint;
+            setContentDescription(name);
+            setMinimumWidth((int) (size * getResources().getDisplayMetrics().density));
+            setMinimumHeight((int) (size * getResources().getDisplayMetrics().density));
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float s = Math.min(getWidth(), getHeight()) / 24f;
+            canvas.save();
+            canvas.translate((getWidth() - 24f * s) / 2f, (getHeight() - 24f * s) / 2f);
+            canvas.scale(s, s);
+            p.setColor(tint);
+            p.setStrokeWidth(1.8f);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setStyle(Paint.Style.STROKE);
+            switch (name) {
+                case "home": {
+                    PathBuilder path = new PathBuilder();
+                    path.move(3, 10).line(12, 3).line(21, 10);
+                    canvas.drawPath(path.path, p);
+                    canvas.drawRoundRect(5, 9, 19, 21, 2, 2, p);
+                    p.setStyle(Paint.Style.FILL);
+                    canvas.drawRoundRect(10, 14, 14, 21, 1, 1, p);
+                    break;
+                }
+                case "tasks":
+                    canvas.drawRoundRect(4, 3, 20, 21, 2, 2, p);
+                    canvas.drawLine(8, 8, 10, 10, p); canvas.drawLine(10, 10, 13, 6, p);
+                    canvas.drawLine(15, 8, 18, 8, p);
+                    canvas.drawLine(8, 15, 10, 17, p); canvas.drawLine(10, 17, 13, 13, p);
+                    canvas.drawLine(15, 15, 18, 15, p);
+                    break;
+                case "analytics":
+                    canvas.drawLine(3, 20, 21, 20, p); canvas.drawLine(3, 20, 3, 4, p);
+                    p.setStyle(Paint.Style.FILL);
+                    canvas.drawRoundRect(6, 12, 9, 19, 1, 1, p);
+                    canvas.drawRoundRect(11, 8, 14, 19, 1, 1, p);
+                    canvas.drawRoundRect(16, 4, 19, 19, 1, 1, p);
+                    break;
+                case "profile":
+                    canvas.drawCircle(12, 8, 4, p);
+                    canvas.drawArc(4, 13, 20, 24, 180, 180, false, p);
+                    break;
+                case "bell":
+                    canvas.drawArc(5, 4, 19, 20, 180, 180, false, p);
+                    canvas.drawLine(5, 12, 5, 17, p); canvas.drawLine(19, 12, 19, 17, p);
+                    canvas.drawLine(5, 17, 19, 17, p);
+                    canvas.drawCircle(12, 20, 1.5f, p);
+                    break;
+                case "flame": {
+                    PathBuilder path = new PathBuilder();
+                    path.move(12, 2).curve(12, 7, 20, 9, 19, 15).curve(18, 21, 14, 22, 11, 22)
+                         .curve(5, 22, 3, 16, 6, 12).curve(7, 10, 9, 8, 9, 5)
+                         .curve(13, 8, 14, 11, 13, 14).curve(16, 12, 16, 8, 12, 2);
+                    canvas.drawPath(path.path, p);
+                    break;
+                }
+                case "check":
+                    canvas.drawCircle(12, 12, 9, p);
+                    canvas.drawLine(7, 12, 10, 15, p); canvas.drawLine(10, 15, 17, 8, p);
+                    break;
+                case "chevron":
+                    canvas.drawLine(9, 5, 15, 12, p); canvas.drawLine(15, 12, 9, 19, p);
+                    break;
+                case "back":
+                    canvas.drawLine(15, 4, 7, 12, p); canvas.drawLine(7, 12, 15, 20, p); canvas.drawLine(7, 12, 21, 12, p);
+                    break;
+            }
+            canvas.restore();
+        }
+    }
+
+    private static class PathBuilder {
+        final android.graphics.Path path = new android.graphics.Path();
+        PathBuilder move(float x, float y) { path.moveTo(x, y); return this; }
+        PathBuilder line(float x, float y) { path.lineTo(x, y); return this; }
+        PathBuilder curve(float x1, float y1, float x2, float y2, float x3, float y3) {
+            path.cubicTo(x1, y1, x2, y2, x3, y3); return this;
         }
     }
 }

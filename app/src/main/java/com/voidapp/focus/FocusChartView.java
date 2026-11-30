@@ -2,8 +2,10 @@ package com.voidapp.focus;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.view.View;
 
 import java.util.Calendar;
@@ -17,48 +19,65 @@ final class FocusChartView extends View {
     FocusChartView(Context context) {
         super(context);
         density = getResources().getDisplayMetrics().density;
+        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        setContentDescription("Bar chart of focused study time for the last seven days");
     }
 
     void setValues(long[] dailyValues) {
-        for (int i = 0; i < 7; i++) values[i] = dailyValues[i];
+        for (int i = 0; i < 7; i++) values[i] = Math.max(0L, dailyValues[i]);
         invalidate();
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float w = getWidth(), h = getHeight();
-        if (w <= 0 || h <= 0) return;
-        float left = 8 * density, right = w - 8 * density;
-        float top = 12 * density, bottom = h - 25 * density;
-        float chartHeight = bottom - top;
-        long max = 3600000L;
-        for (long value : values) max = Math.max(max, value);
-        max = (long) (Math.ceil(max / 3600000.0) * 3600000L);
+        float width = getWidth(), height = getHeight();
+        if (width <= 0 || height <= 0) return;
 
-        paint.setColor(0xFF23283B);
+        float left = 34 * density, right = width - 8 * density;
+        float top = 15 * density, bottom = height - 30 * density;
+        float chartHeight = bottom - top;
+        long maxMs = 6L * 60L * 60L * 1000L;
+        for (long value : values) maxMs = Math.max(maxMs, value);
+        maxMs = Math.max(maxMs, 60L * 60L * 1000L);
+
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1 * density);
-        for (int i = 0; i < 3; i++) {
-            float y = top + chartHeight * i / 2f;
+        paint.setColor(0x332E3852);
+        paint.setTextSize(9 * density);
+        paint.setTextAlign(Paint.Align.RIGHT);
+        for (int i = 0; i <= 3; i++) {
+            float y = top + chartHeight * i / 3f;
             canvas.drawLine(left, y, right, y, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF71809A);
+            canvas.drawText(String.valueOf(6 - i * 2) + "h", 27 * density, y + 3 * density, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(0x332E3852);
         }
 
-        Calendar cal = Calendar.getInstance();
-        cal.add(Calendar.DAY_OF_YEAR, -6);
+        Calendar day = Calendar.getInstance();
+        day.add(Calendar.DAY_OF_YEAR, -6);
         float slot = (right - left) / 7f;
-        float barWidth = Math.min(22 * density, slot * 0.48f);
+        float barWidth = Math.min(25 * density, slot * 0.56f);
         for (int i = 0; i < 7; i++) {
-            float x = left + slot * i + slot / 2f;
-            float barHeight = chartHeight * Math.min(1f, values[i] / (float) max);
-            RectF bar = new RectF(x - barWidth / 2f, bottom - barHeight,
-                    x + barWidth / 2f, bottom);
-            paint.setColor(i == 6 ? 0xFF22D3EE : 0xFF6366F1);
-            canvas.drawRoundRect(bar, 5 * density, 5 * density, paint);
-            paint.setColor(0xFF94A3B8);
-            paint.setTextSize(10 * density);
+            float center = left + slot * (i + 0.5f);
+            float barHeight = chartHeight * (values[i] / (float) maxMs);
+            float topY = bottom - barHeight;
+            if (barHeight < 2 * density) topY = bottom - 2 * density;
+            RectF bar = new RectF(center - barWidth / 2f, topY, center + barWidth / 2f, bottom);
+            int[] colors = i == 6
+                    ? new int[]{0xFF22D3EE, 0xFF3B82F6}
+                    : new int[]{0xFF7779F8, 0xFF3B82F6};
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new LinearGradient(0, topY, 0, bottom, colors, null, Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(bar, 6 * density, 6 * density, paint);
+            paint.setShader(null);
             paint.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(String.format(Locale.getDefault(), "%1$ta", cal),
-                    x, h - 7 * density, paint);
-            cal.add(Calendar.DAY_OF_YEAR, 1);
+            paint.setTextSize(9 * density);
+            paint.setColor(0xFF94A3B8);
+            canvas.drawText(String.format(Locale.US, "%1$ta", day), center, height - 7 * density, paint);
+            day.add(Calendar.DAY_OF_YEAR, 1);
         }
     }
 }

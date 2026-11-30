@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">ZENITH</string>
-    <string name="accessibility_service_description">VOID checks which app is open during an active focus session and redirects you away from apps you selected to block. It does not read screen content.</string>
+    <string name="accessibility_service_description">ZENITH checks which app is open during an active focus session and redirects you away from apps you selected to block. It does not read screen content.</string>
 </resources>
