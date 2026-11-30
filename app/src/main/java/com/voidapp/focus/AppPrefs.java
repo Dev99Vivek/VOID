@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Calendar;
 import java.util.Locale;
 import java.util.Set;
 
@@ -87,9 +88,12 @@ final class AppPrefs {
         long todayFocus = savedDay.equals(today) ? prefs.getLong("today_focus_ms", 0L) : 0L;
         int sessions = savedDay.equals(today) ? prefs.getInt("today_sessions", 0) : 0;
         long daily = prefs.getLong("focus_day_" + today, 0L);
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        long hourly = prefs.getLong("focus_hour_" + today + "_" + hour, 0L);
         prefs.edit().putLong("today_focus_ms", todayFocus + duration)
                 .putInt("today_sessions", sessions + 1)
                 .putLong("focus_day_" + today, daily + duration)
+                .putLong("focus_hour_" + today + "_" + hour, hourly + duration)
                 .putString("stats_day", today).apply();
     }
     static long getTodayFocusMs(Context context) {
@@ -102,6 +106,10 @@ final class AppPrefs {
         calendar.add(java.util.Calendar.DAY_OF_YEAR, -Math.max(0, daysAgo));
         String day = new SimpleDateFormat("yyyyMMdd", Locale.US).format(calendar.getTime());
         return get(context).getLong("focus_day_" + day, 0L);
+    }
+    static long getHourlyFocusMs(Context context, int hour) {
+        String today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+        return get(context).getLong("focus_hour_" + today + "_" + Math.max(0, Math.min(23, hour)), 0L);
     }
     static int getTodaySessions(Context context) {
         SharedPreferences prefs = get(context);
