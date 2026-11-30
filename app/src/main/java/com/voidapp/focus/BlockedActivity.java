@@ -24,8 +24,8 @@ public class BlockedActivity extends Activity {
         root.setBackgroundColor(Color.rgb(16, 19, 24));
 
         TextView mark = new TextView(this);
-        mark.setText("VOID");
-        mark.setTextColor(0xFFB8F36B);
+        mark.setText("ZENITH");
+        mark.setTextColor(0xFF22D3EE);
         mark.setTextSize(13);
         mark.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         mark.setLetterSpacing(0.2f);
@@ -43,7 +43,7 @@ public class BlockedActivity extends Activity {
 
         TextView body = new TextView(this);
         body.setText(app + " is blocked during this focus session.\nYour study time is still running.");
-        body.setTextColor(0xFF9BA4B3);
+        body.setTextColor(0xFF94A3B8);
         body.setTextSize(15);
         body.setGravity(Gravity.CENTER);
         body.setLineSpacing(dp(5), 1f);
@@ -52,7 +52,7 @@ public class BlockedActivity extends Activity {
         TextView countdown = new TextView(this);
         long remaining = Math.max(0, AppPrefs.getEndAt(this) - System.currentTimeMillis());
         countdown.setText("Time left  " + MainActivity.formatClock(remaining));
-        countdown.setTextColor(0xFFB8F36B);
+        countdown.setTextColor(0xFF22D3EE);
         countdown.setTextSize(16);
         countdown.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         countdown.setGravity(Gravity.CENTER);
@@ -64,9 +64,9 @@ public class BlockedActivity extends Activity {
         home.setAllCaps(false);
         home.setTextSize(14);
         home.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        home.setTextColor(0xFF101318);
+        home.setTextColor(0xFF0F111A);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFFB8F36B);
+        bg.setColor(0xFF22D3EE);
         bg.setCornerRadius(dp(14));
         home.setBackground(bg);
         home.setOnClickListener(v -> goHome());
