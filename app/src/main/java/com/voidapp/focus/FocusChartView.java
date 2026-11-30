@@ -16,6 +16,7 @@ final class FocusChartView extends View {
     private long[] values = new long[24];
     private final float density;
     private boolean weeklyMode;
+    private boolean screenTimeMode;
 
     FocusChartView(Context context) {
         super(context);
@@ -26,7 +27,12 @@ final class FocusChartView extends View {
     void setWeeklyMode(boolean weekly) {
         weeklyMode = weekly;
         values = new long[weekly ? 7 : 25];
-        setContentDescription(weekly ? "Focused study time over the last seven days" : "Hourly focused study time today");
+        setContentDescription(weekly ? "Activity time over the last seven days" : "Hourly activity time today");
+        invalidate();
+    }
+
+    void setScreenTimeMode(boolean screenTime) {
+        screenTimeMode = screenTime;
         invalidate();
     }
 
@@ -71,7 +77,7 @@ final class FocusChartView extends View {
             float barHeight = chartHeight * Math.min(1f, values[i] / (float) maxMs);
             float topY = bottom - Math.max(2 * density, barHeight);
             RectF bar = new RectF(center - barWidth / 2f, topY, center + barWidth / 2f, bottom);
-            int[] colors = new int[]{i == count - 1 ? 0xFF25D9E8 : 0xFF7779F8, 0xFF3978E8};
+            int base = screenTimeMode ? 0xFF10B981 : (i == count - 1 ? 0xFF25D9E8 : 0xFF7779F8);\n            int[] colors = new int[]{base, screenTimeMode ? 0xFF0D9488 : 0xFF3978E8};
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(new LinearGradient(0, topY, 0, bottom, colors, null, Shader.TileMode.CLAMP));
             canvas.drawRoundRect(bar, 4 * density, 4 * density, paint);
