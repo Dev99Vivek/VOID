@@ -59,7 +59,7 @@ public class FocusSessionService extends Service {
 
     private void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "VOID focus sessions", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "ZENITH focus sessions", NotificationManager.IMPORTANCE_LOW);
             channel.setDescription("Shows the remaining time for an active focus session.");
             channel.setShowBadge(false);
             channel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
@@ -76,7 +76,7 @@ public class FocusSessionService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
         builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("VOID • Focus session")
+                .setContentTitle("ZENITH • Focus session")
                 .setContentText(message)
                 .setContentIntent(pending)
                 .setOngoing(ongoing)
