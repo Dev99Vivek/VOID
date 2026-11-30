@@ -96,6 +96,24 @@ final class AppPrefs {
                 .putLong("focus_hour_" + today + "_" + hour, hourly + duration)
                 .putString("stats_day", today).apply();
     }
+    static void migrateLegacyTodayFocus(Context context) {
+        SharedPreferences prefs = get(context);
+        String today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+        String migrationKey = "hourly_migration_" + today;
+        if (prefs.getBoolean(migrationKey, false)) return;
+        long totalToday = today.equals(prefs.getString("stats_day", "")) ? prefs.getLong("today_focus_ms", 0L) : 0L;
+        long alreadyHourly = 0L;
+        for (int hour = 0; hour < 24; hour++) {
+            alreadyHourly += prefs.getLong("focus_hour_" + today + "_" + hour, 0L);
+        }
+        long earlierToday = Math.max(0L, totalToday - alreadyHourly);
+        prefs.edit().putLong("focus_legacy_" + today, earlierToday)
+                .putBoolean(migrationKey, true).apply();
+    }
+    static long getLegacyTodayFocusMs(Context context) {
+        String today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
+        return get(context).getLong("focus_legacy_" + today, 0L);
+    }
     static long getTodayFocusMs(Context context) {
         SharedPreferences prefs = get(context);
         String today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date());
