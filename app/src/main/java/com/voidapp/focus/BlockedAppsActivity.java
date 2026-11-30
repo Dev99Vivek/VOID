@@ -61,18 +61,18 @@ public class BlockedAppsActivity extends Activity {
     private void buildScreen() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xFF101318);
+        scroll.setBackgroundColor(0xFF0F111A);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(20), dp(22), dp(20), dp(26));
         scroll.addView(page);
 
-        TextView brand = text("VOID  /  APP BLOCKER", 12, 0xFFB8F36B, true);
+        TextView brand = text("ZENITH  /  APP BLOCKER", 12, 0xFF22D3EE, true);
         page.addView(brand, params(-1, -2));
         TextView title = text("Choose your\ndistractions.", 29, 0xFFF4F6F8, true);
         title.setPadding(0, dp(14), 0, dp(8));
         page.addView(title, params(-1, -2));
-        TextView description = text("Selected apps will be redirected to the focus screen while a session is active.", 14, 0xFF9BA4B3, false);
+        TextView description = text("Selected apps will be redirected to the focus screen while a session is active.", 14, 0xFF94A3B8, false);
         description.setPadding(0, 0, 0, dp(18));
         page.addView(description, params(-1, -2));
 
@@ -83,10 +83,10 @@ public class BlockedAppsActivity extends Activity {
         search.setHintTextColor(0xFF687281);
         search.setHint("Search installed apps");
         search.setPadding(dp(14), dp(8), dp(14), dp(8));
-        search.setBackground(roundRect(0xFF1B2029, 13));
+        search.setBackground(roundRect(0xFF181C2A, 13));
         page.addView(search, new LinearLayout.LayoutParams(-1, dp(50)));
 
-        count = text("0 apps selected", 13, 0xFFB8F36B, true);
+        count = text("0 apps selected", 13, 0xFF22D3EE, true);
         count.setPadding(0, dp(16), 0, dp(12));
         page.addView(count, params(-1, -2));
 
@@ -113,7 +113,7 @@ public class BlockedAppsActivity extends Activity {
             shown++;
         }
         if (shown == 0) {
-            TextView empty = text("No matching apps found.", 14, 0xFF9BA4B3, false);
+            TextView empty = text("No matching apps found.", 14, 0xFF94A3B8, false);
             empty.setPadding(dp(6), dp(18), dp(6), dp(18));
             listContainer.addView(empty);
         }
@@ -126,7 +126,7 @@ public class BlockedAppsActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(8), dp(12), dp(8));
-        row.setBackground(roundRect(0xFF1B2029, 14));
+        row.setBackground(roundRect(0xFF181C2A, 14));
         LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, dp(64));
         rowLp.bottomMargin = dp(7);
         listContainer.addView(row, rowLp);
@@ -148,7 +148,7 @@ public class BlockedAppsActivity extends Activity {
         CheckBox check = new CheckBox(this);
         check.setButtonTintList(new ColorStateList(
                 new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{0xFFB8F36B, 0xFF7F8998}));
+                new int[]{0xFF22D3EE, 0xFF7F8998}));
         check.setChecked(selected.contains(app.packageName));
         check.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (isChecked) selected.add(app.packageName);
